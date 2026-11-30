@@ -1,0 +1,145 @@
+<Window x:Class="Pepipunto.UI.MainWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="Pepipunto — Переключатель раскладки"
+        Height="560"
+        Width="700"
+        MinHeight="480"
+        MinWidth="600"
+        WindowStartupLocation="CenterScreen"
+        Background="#F6F7F9">
+    <Grid Margin="14">
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="*" />
+            <RowDefinition Height="Auto" />
+        </Grid.RowDefinitions>
+
+        <!-- Шапка со статусом -->
+        <Border Grid.Row="0" Background="White" CornerRadius="6" Padding="12" BorderBrush="#DCDFE4" BorderThickness="1" Margin="0,0,0,10">
+            <Grid>
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="*" />
+                    <ColumnDefinition Width="Auto" />
+                </Grid.ColumnDefinitions>
+                <StackPanel>
+                    <TextBlock Text="Pepipunto" FontSize="18" FontWeight="SemiBold" Foreground="#1E293B" />
+                    <TextBlock x:Name="StatusText" Text="Хук клавиатуры активен" FontSize="12" Foreground="#475569" Margin="0,2,0,0" />
+                </StackPanel>
+                <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
+                    <Border x:Name="AdminBadge" Background="#E0F2FE" CornerRadius="4" Padding="8,4" Margin="0,0,8,0">
+                        <TextBlock x:Name="AdminBadgeText" Text="Администратор" FontSize="12" FontWeight="SemiBold" Foreground="#0369A1" />
+                    </Border>
+                    <Button Content="Свернуть в трей" Click="HideToTray_Click" />
+                </StackPanel>
+            </Grid>
+        </Border>
+
+        <!-- Основные вкладки -->
+        <TabControl Grid.Row="1" Background="White" BorderBrush="#DCDFE4">
+            <!-- Вкладка 1: Основные настройки и тест ядра -->
+            <TabItem Header="Общие и мониторинг">
+                <Grid Margin="12">
+                    <Grid.RowDefinitions>
+                        <RowDefinition Height="Auto" />
+                        <RowDefinition Height="Auto" />
+                        <RowDefinition Height="*" />
+                    </Grid.RowDefinitions>
+
+                    <StackPanel Grid.Row="0" Margin="0,0,0,12">
+                        <CheckBox x:Name="AutoSwitchCheckBox"
+                                  Content="Автоматическое переключение раскладки EN ↔ RU после пробела / Enter"
+                                  Margin="0,4"
+                                  Checked="SettingsCheckBox_Changed"
+                                  Unchecked="SettingsCheckBox_Changed" />
+                        <CheckBox x:Name="AutoStartAdminCheckBox"
+                                  Content="Автозапуск в трей от имени администратора (через Планировщик задач Windows)"
+                                  Margin="0,4"
+                                  Click="AutoStartAdminCheckBox_Click" />
+                        <CheckBox x:Name="CapitalizeNumbersCheckBox"
+                                  Content="Начинать число прописью с заглавной буквы (199 → Сто девяносто девять)"
+                                  Margin="0,4"
+                                  Checked="SettingsCheckBox_Changed"
+                                  Unchecked="SettingsCheckBox_Changed" />
+                    </StackPanel>
+
+                    <Border Grid.Row="1" Background="#F8FAFC" BorderBrush="#E2E8F0" BorderThickness="1" CornerRadius="4" Padding="10" Margin="0,0,0,12">
+                        <StackPanel>
+                            <TextBlock Text="Горячие клавиши:" FontWeight="SemiBold" Foreground="#334155" Margin="0,0,0,4" />
+                            <TextBlock Text="• Двойной левый Shift или Pause / Break — перевести выделенный текст или последнее слово (EN ↔ RU)" FontSize="12" Foreground="#475569" />
+                            <TextBlock Text="• Ctrl + Shift + U — преобразовать выделенное или набранное число в текст прописью (как в Punto Switcher)" FontSize="12" Foreground="#475569" />
+                            <StackPanel Orientation="Horizontal" Margin="0,8,0,0">
+                                <TextBlock Text="Текущий буфер слова (KeyboardListener): " FontSize="12" Foreground="#64748B" />
+                                <TextBlock x:Name="CurrentBufferText" Text="—" FontSize="12" FontWeight="SemiBold" Foreground="#0F172A" />
+                            </StackPanel>
+                        </StackPanel>
+                    </Border>
+
+                    <DockPanel Grid.Row="2">
+                        <DockPanel DockPanel.Dock="Top" Margin="0,0,0,6">
+                            <TextBlock Text="Журнал срабатываний:" FontWeight="SemiBold" VerticalAlignment="Center" />
+                            <Button Content="Очистить" HorizontalAlignment="Right" Click="ClearLog_Click" Padding="8,2" MinHeight="22" />
+                        </DockPanel>
+                        <ListBox x:Name="HistoryListBox" FontFamily="Consolas" FontSize="12" />
+                    </DockPanel>
+                </Grid>
+            </TabItem>
+
+            <!-- Вкладка 2: Исключения слов и программ -->
+            <TabItem Header="Исключения">
+                <Grid Margin="12">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="12" />
+                        <ColumnDefinition Width="*" />
+                    </Grid.ColumnDefinitions>
+
+                    <!-- Слова-исключения -->
+                    <DockPanel Grid.Column="0">
+                        <TextBlock DockPanel.Dock="Top" Text="Слова-исключения (не переключать):" FontWeight="SemiBold" Margin="0,0,0,6" />
+                        <Grid DockPanel.Dock="Top" Margin="0,0,0,6">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="Auto" />
+                            </Grid.ColumnDefinitions>
+                            <TextBox x:Name="NewWordExceptionBox" VerticalContentAlignment="Center" Padding="6,4" KeyDown="NewWordExceptionBox_KeyDown" />
+                            <Button Grid.Column="1" Content="Добавить" Margin="6,0,0,0" Click="AddWordException_Click" />
+                        </Grid>
+                        <Button DockPanel.Dock="Bottom" Content="Удалить выбранное слово" Margin="0,6,0,0" Click="RemoveWordException_Click" />
+                        <ListBox x:Name="WordExceptionsListBox" />
+                    </DockPanel>
+
+                    <!-- Исключённые приложения -->
+                    <DockPanel Grid.Column="2">
+                        <TextBlock DockPanel.Dock="Top" Text="Программы-исключения (имя процесса):" FontWeight="SemiBold" Margin="0,0,0,6" />
+                        <Grid DockPanel.Dock="Top" Margin="0,0,0,6">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="Auto" />
+                            </Grid.ColumnDefinitions>
+                            <TextBox x:Name="NewProcessExceptionBox" VerticalContentAlignment="Center" Padding="6,4" KeyDown="NewProcessExceptionBox_KeyDown" />
+                            <Button Grid.Column="1" Content="Добавить" Margin="6,0,0,0" Click="AddProcessException_Click" />
+                        </Grid>
+                        <Button DockPanel.Dock="Bottom" Content="Удалить выбранный процесс" Margin="0,6,0,0" Click="RemoveProcessException_Click" />
+                        <ListBox x:Name="ProcessExceptionsListBox" />
+                    </DockPanel>
+                </Grid>
+            </TabItem>
+
+            <!-- Вкладка 3: Задел под будущий скриншотер -->
+            <TabItem Header="Скриншотер (план)">
+                <StackPanel Margin="12">
+                    <TextBlock Text="Модуль скриншотера" FontSize="15" FontWeight="SemiBold" Margin="0,0,0,6" />
+                    <TextBlock TextWrapping="Wrap" Foreground="#475569"
+                               Text="В архитектуре уже предусмотрен интерфейс Modules\IScreenshotModule.cs и пункт в контекстном меню трея. Когда будем добавлять скриншотер, подключим реализацию без переписывания ядра перехвата клавиатуры." />
+                </StackPanel>
+            </TabItem>
+        </TabControl>
+
+        <!-- Подвал -->
+        <DockPanel Grid.Row="2" Margin="0,10,0,0">
+            <TextBlock x:Name="SettingsPathText" FontSize="11" Foreground="#64748B" VerticalAlignment="Center" />
+            <Button Content="Выход из программы" HorizontalAlignment="Right" Click="Exit_Click" />
+        </DockPanel>
+    </Grid>
+</Window>

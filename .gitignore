@@ -1,0 +1,21 @@
+# Сборка
+bin/
+obj/
+
+# Visual Studio
+.vs/
+*.user
+*.suo
+*.userprefs
+
+# Логи и временные файлы
+*.log
+*.tmp
+
+# ReSharper
+_ReSharper*/
+*.DotSettings.user
+
+# ОС
+Thumbs.db
+desktop.ini
