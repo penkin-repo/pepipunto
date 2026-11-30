@@ -25,7 +25,9 @@ namespace Pepipunto.Services
 
         public TrayIconService()
         {
-            _activeIcon = CreateBadgeIcon("P", Color.FromArgb(30, 136, 229));
+            // Активную иконку берём из ресурсов приложения (та же, что у exe и окна),
+            // а на случай ошибки откатываемся к программной отрисовке.
+            _activeIcon = LoadAppIcon() ?? CreateBadgeIcon("P", Color.FromArgb(30, 136, 229));
             _pausedIcon = CreateBadgeIcon("P", Color.FromArgb(120, 120, 120));
 
             ContextMenuStrip menu = new ContextMenuStrip();
@@ -92,6 +94,27 @@ namespace Pepipunto.Services
         {
             if (handler != null)
                 handler(this, EventArgs.Empty);
+        }
+
+        private static Icon LoadAppIcon()
+        {
+            try
+            {
+                System.Reflection.Assembly entry = System.Reflection.Assembly.GetEntryAssembly();
+                string exePath = entry != null ? entry.Location : null;
+                if (!string.IsNullOrEmpty(exePath))
+                {
+                    Icon extracted = Icon.ExtractAssociatedIcon(exePath);
+                    if (extracted != null)
+                        return extracted;
+                }
+            }
+            catch
+            {
+                // Если не удалось извлечь иконку из exe — откатимся к программной отрисовке
+            }
+
+            return null;
         }
 
         private static Icon CreateBadgeIcon(string letter, Color background)

@@ -116,6 +116,7 @@ Pepipunto.exe --minimized
 Pepipunto/
 ├─ App.xaml / App.xaml.cs          Точка входа, single-instance mutex, трей, запуск ядра
 ├─ app.manifest                    requireAdministrator (UAC)
+├─ Assets/pepipunto.ico            Единая иконка приложения (exe, окно, панель задач, трей)
 ├─ Core/
 │  ├─ NativeMethods.cs             P/Invoke: хук, SendInput, раскладки, Win32-буфер обмена
 │  ├─ KeyboardListener.cs          WH_KEYBOARD_LL на отдельном потоке, буфер слова, горячие клавиши

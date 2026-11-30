@@ -47,6 +47,7 @@
 | `Services/SettingsService.cs` | Загрузка/сохранение `%AppData%\Pepipunto\settings.xml` |
 | `Services/AutoStartService.cs` | Автозапуск через `schtasks` (задача `PepipuntoAutoStart`, `HighestAvailable`) |
 | `Services/TrayIconService.cs` | `NotifyIcon`, иконки, контекстное меню |
+| `Assets/pepipunto.ico` | Единая многоразмерная иконка (exe, окно, панель задач, трей) |
 | `Modules/IScreenshotModule.cs` | Точка расширения под будущий скриншотер |
 | `UI/MainWindow.xaml(.cs)` | Окно настроек: Общие/мониторинг, Исключения, Скриншотер (план) |
 
