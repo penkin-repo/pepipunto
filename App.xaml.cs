@@ -40,7 +40,7 @@ namespace Pepipunto
             _settings = _settingsService.Load();
             _settings.AutoStartAdminEnabled = _autoStartService.IsEnabled();
 
-            _engine = new SwitcherEngine(_settings);
+            _engine = new SwitcherEngine(_settings, _settingsService);
             try
             {
                 _engine.Start();

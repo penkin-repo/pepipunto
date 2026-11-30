@@ -47,6 +47,7 @@ namespace Pepipunto.UI
 
             _engine.CurrentBufferUpdated += OnCurrentBufferUpdated;
             _engine.TextTransformed += OnTextTransformed;
+            _engine.WordLearned += OnWordLearned;
 
             RefreshState();
             _isInitializing = false;
@@ -107,6 +108,22 @@ namespace Pepipunto.UI
                 {
                     _history.RemoveAt(_history.Count - 1);
                 }
+            }));
+        }
+
+        private void OnWordLearned(object sender, string word)
+        {
+            Dispatcher.BeginInvoke(new Action(() =>
+            {
+                string line = string.Format("[{0:HH:mm:ss}] Словарь: добавлено слово \"{1}\"",
+                    DateTime.Now, word);
+                _history.Insert(0, line);
+                while (_history.Count > 100)
+                {
+                    _history.RemoveAt(_history.Count - 1);
+                }
+
+                RefreshState();
             }));
         }
 

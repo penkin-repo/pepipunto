@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Threading;
 using System.Windows.Threading;
 using Pepipunto.Models;
+using Pepipunto.Services;
 
 namespace Pepipunto.Core
 {
@@ -31,6 +32,11 @@ namespace Pepipunto.Core
         private readonly KeyboardListener _listener;
         private readonly LanguageAnalyzer _analyzer;
         private readonly TextReplacer _replacer;
+        private readonly SettingsService _settingsService;
+
+        // Кандидаты на добавление в список «Свои слова» после ручной конвертации.
+        // Слово попадает в словарь только со второго раза (чтобы случайная опечатка не запоминалась).
+        private readonly Dictionary<string, int> _learnedCandidates = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
 
         // Отдельный STA-поток для замены текста (SendInput, буфер обмена, задержки).
         // Сам низкоуровневый хук WH_KEYBOARD_LL живёт на своём собственном потоке
@@ -48,6 +54,11 @@ namespace Pepipunto.Core
         public event EventHandler<SwitchEventArgs> TextTransformed;
         public event EventHandler<string> CurrentBufferUpdated;
 
+        /// <summary>
+        /// Срабатывает, когда слово автоматически добавлено в список «Свои слова» по двойному Shift/Pause.
+        /// </summary>
+        public event EventHandler<string> WordLearned;
+
         public KeyboardListener Listener
         {
             get { return _listener; }
@@ -59,9 +70,10 @@ namespace Pepipunto.Core
             set { _settings = value ?? new AppSettings(); }
         }
 
-        public SwitcherEngine(AppSettings settings)
+        public SwitcherEngine(AppSettings settings, SettingsService settingsService)
         {
             _settings = settings ?? new AppSettings();
+            _settingsService = settingsService;
             _listener = new KeyboardListener();
             _analyzer = new LanguageAnalyzer();
             _replacer = new TextReplacer();
@@ -250,6 +262,7 @@ namespace Pepipunto.Core
                     _lastCompletedWord = converted;
                     _lastDelimiterVk = 0;
                     RaiseTransformed(activeBuffer, converted, triggerLabel + " (слово)");
+                    TryLearnWord(converted);
                     return;
                 }
 
@@ -262,6 +275,7 @@ namespace Pepipunto.Core
                     _replacer.ReplaceLastWord(charsToDelete, converted, fallbackDelimiter, target);
                     _lastCompletedWord = converted;
                     RaiseTransformed(fallbackWord, converted, triggerLabel + " (последнее слово)");
+                    TryLearnWord(converted);
                 }
             }
             finally
@@ -361,6 +375,82 @@ namespace Pepipunto.Core
                 _listener.IsPaused = false;
                 _isReplacing = false;
             }
+        }
+
+        /// <summary>
+        /// Пытается запомнить слово, полученное после ручной конвертации (двойной Shift / Pause).
+        /// Слово попадает в список «Свои слова» только со второго срабатывания.
+        /// </summary>
+        private void TryLearnWord(string word)
+        {
+            if (string.IsNullOrEmpty(word))
+                return;
+
+            string candidate = word.Trim();
+            if (!IsLearnableWord(candidate))
+                return;
+
+            if (_settings.WordExceptions == null)
+                _settings.WordExceptions = new List<string>();
+
+            // Уже есть в словаре — запоминать нечего
+            if (_settings.WordExceptions.Exists(w => string.Equals(w, candidate, StringComparison.OrdinalIgnoreCase)))
+                return;
+
+            int count;
+            _learnedCandidates.TryGetValue(candidate, out count);
+            count++;
+            _learnedCandidates[candidate] = count;
+
+            if (count < 2)
+                return;
+
+            _learnedCandidates.Remove(candidate);
+            _settings.WordExceptions.Add(candidate);
+
+            if (_settingsService != null)
+            {
+                try
+                {
+                    _settingsService.Save(_settings);
+                }
+                catch
+                {
+                    // Сохранение не должно ломать замену текста
+                }
+            }
+
+            var handler = WordLearned;
+            if (handler != null)
+            {
+                handler(this, candidate);
+            }
+        }
+
+        /// <summary>
+        /// Пригодно ли слово для автоматического запоминания: только буквы ровно одного алфавита,
+        /// без цифр, пробелов и знаков препинания.
+        /// </summary>
+        private static bool IsLearnableWord(string word)
+        {
+            if (word.Length < 2 || word.Length > 32)
+                return false;
+
+            bool hasLatin = false;
+            bool hasCyrillic = false;
+
+            for (int i = 0; i < word.Length; i++)
+            {
+                char ch = word[i];
+                if (LayoutConverter.IsLatinLetter(ch))
+                    hasLatin = true;
+                else if (LayoutConverter.IsCyrillicLetter(ch))
+                    hasCyrillic = true;
+                else
+                    return false;
+            }
+
+            return hasLatin ^ hasCyrillic;
         }
 
         private bool IsProcessExcluded(string processName)

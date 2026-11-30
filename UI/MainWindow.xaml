@@ -86,8 +86,8 @@
                 </Grid>
             </TabItem>
 
-            <!-- Вкладка 2: Исключения слов и программ -->
-            <TabItem Header="Исключения">
+            <!-- Вкладка 2: Свои слова (единый список) и исключения программ -->
+            <TabItem Header="Слова и исключения">
                 <Grid Margin="12">
                     <Grid.ColumnDefinitions>
                         <ColumnDefinition Width="*" />
@@ -95,9 +95,9 @@
                         <ColumnDefinition Width="*" />
                     </Grid.ColumnDefinitions>
 
-                    <!-- Слова-исключения -->
+                    <!-- Свои слова: не переключаются и восстанавливаются в другой раскладке -->
                     <DockPanel Grid.Column="0">
-                        <TextBlock DockPanel.Dock="Top" Text="Слова-исключения (не переключать):" FontWeight="SemiBold" Margin="0,0,0,6" />
+                        <TextBlock DockPanel.Dock="Top" Text="Свои слова (не переключать + восстанавливать):" FontWeight="SemiBold" Margin="0,0,0,6" />
                         <Grid DockPanel.Dock="Top" Margin="0,0,0,6">
                             <Grid.ColumnDefinitions>
                                 <ColumnDefinition Width="*" />
@@ -106,6 +106,8 @@
                             <TextBox x:Name="NewWordExceptionBox" VerticalContentAlignment="Center" Padding="6,4" KeyDown="NewWordExceptionBox_KeyDown" />
                             <Button Grid.Column="1" Content="Добавить" Margin="6,0,0,0" Click="AddWordException_Click" />
                         </Grid>
+                        <TextBlock DockPanel.Dock="Bottom" TextWrapping="Wrap" FontSize="11" Foreground="#64748B" Margin="0,4,0,0"
+                                   Text="Слова из списка не переключаются, а при наборе в чужой раскладке восстанавливаются автоматически (vpn ⇄ мзт). Новые слова добавляются сами после двух двойных Shift." />
                         <Button DockPanel.Dock="Bottom" Content="Удалить выбранное слово" Margin="0,6,0,0" Click="RemoveWordException_Click" />
                         <ListBox x:Name="WordExceptionsListBox" />
                     </DockPanel>

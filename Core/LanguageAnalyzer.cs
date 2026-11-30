@@ -227,17 +227,17 @@ namespace Pepipunto.Core
             TextScript script = LayoutConverter.DetectDominantScript(core);
             if (script == TextScript.English)
             {
-                return AnalyzeEnglishCandidateForRussian(trimmed, core);
+                return AnalyzeEnglishCandidateForRussian(trimmed, core, exceptions);
             }
             if (script == TextScript.Russian)
             {
-                return AnalyzeRussianCandidateForEnglish(trimmed, core);
+                return AnalyzeRussianCandidateForEnglish(trimmed, core, exceptions);
             }
 
             return SwitchDecision.None;
         }
 
-        private SwitchDecision AnalyzeEnglishCandidateForRussian(string fullWord, string core)
+        private SwitchDecision AnalyzeEnglishCandidateForRussian(string fullWord, string core, ICollection<string> exceptions)
         {
             string lower = core.ToLowerInvariant();
             if (ValidShortEnglishWords.Contains(lower))
@@ -246,6 +246,17 @@ namespace Pepipunto.Core
             string converted = LayoutConverter.ConvertEnToRu(fullWord);
             string convertedCore = LayoutConverter.ConvertEnToRu(core);
             string convertedLower = convertedCore.ToLowerInvariant();
+
+            // 0. Пользовательский словарь «Свои слова»: слово набрано в чужой раскладке и его
+            //    проекция совпадает с известным словом (например, "ljv" <-> "дом") — переключаем
+            //    принудительно, даже если эвристики молчат. Проверка !LooksLikeEnglishWord(lower)
+            //    не даёт ложно переводить настоящие английские слова.
+            if (!LooksLikeEnglishWord(lower) &&
+                AllLettersAfterEnToRu(convertedCore) &&
+                IsKnownWord(convertedCore, exceptions))
+            {
+                return new SwitchDecision(true, converted, TextScript.Russian, "Словарь пользователя");
+            }
 
             // 1. Точное совпадение с частыми русскими словами в EN раскладке (привет, как, дела, спасибо...)
             if (CommonRuWordsInEnLayout.Contains(lower) && LooksLikeRussianWord(convertedLower))
@@ -277,7 +288,7 @@ namespace Pepipunto.Core
             return SwitchDecision.None;
         }
 
-        private SwitchDecision AnalyzeRussianCandidateForEnglish(string fullWord, string core)
+        private SwitchDecision AnalyzeRussianCandidateForEnglish(string fullWord, string core, ICollection<string> exceptions)
         {
             string lower = core.ToLowerInvariant();
             if (ValidShortRussianWords.Contains(lower))
@@ -286,6 +297,24 @@ namespace Pepipunto.Core
             string converted = LayoutConverter.ConvertRuToEn(fullWord);
             string convertedCore = LayoutConverter.ConvertRuToEn(core);
             string convertedLower = convertedCore.ToLowerInvariant();
+
+            // 0. Пользовательский словарь «Свои слова»: слово набрано в чужой раскладке и его
+            //    проекция совпадает с известным словом (например, "мзт" -> "vpn") — переключаем
+            //    принудительно. Условие по орфографии не даёт ложно переводить настоящие русские слова.
+            if ((!LooksLikeRussianWord(lower) || ViolatesRussianOrthography(lower)) &&
+                AllLettersAfterRuToEn(convertedCore) &&
+                IsKnownWord(convertedCore, exceptions))
+            {
+                return new SwitchDecision(true, converted, TextScript.English, "Словарь пользователя");
+            }
+
+            // 0b. Слово начинается с буквы, невозможной в начале русского слова (ь, ы, ъ):
+            //     раскладка точно неверна, поэтому переключаем в английскую без проверки гласных
+            //     (покрывает короткие аббревиатуры: "ьмз" -> "mvp", "ыыр" -> "ssh").
+            if (StartsWithInvalidRussianLetter(lower) && AllLettersAfterRuToEn(convertedCore))
+            {
+                return new SwitchDecision(true, converted, TextScript.English, "Невозможное начало слова");
+            }
 
             // 1. Точное совпадение с частыми английскими словами в RU раскладке (bottom -> ищеещь, hello -> руддщ и т.д.)
             if (CommonEnWordsInRuLayout.Contains(lower) && LooksLikeEnglishWord(convertedLower))
@@ -414,6 +443,26 @@ namespace Pepipunto.Core
             }
 
             return false;
+        }
+
+        /// <summary>
+        /// Проверяет принадлежность слова пользовательскому списку «Свои слова» (регистронезависимо).
+        /// </summary>
+        private static bool IsKnownWord(string word, ICollection<string> knownWords)
+        {
+            return IsException(word, knownWords);
+        }
+
+        /// <summary>
+        /// Начинается ли слово с буквы, которая не может стоять в начале русского слова (ь, ы, ъ).
+        /// </summary>
+        private static bool StartsWithInvalidRussianLetter(string lowerRu)
+        {
+            if (string.IsNullOrEmpty(lowerRu))
+                return false;
+
+            char first = lowerRu[0];
+            return first == 'ь' || first == 'ы' || first == 'ъ';
         }
 
         private static string StripNonLetterEdgePunctuation(string word)
