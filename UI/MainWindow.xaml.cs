@@ -1,10 +1,12 @@
 using System;
 using System.Collections.ObjectModel;
 using System.Linq;
+using System.Text;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
 using System.Windows.Media;
+using System.Windows.Shapes;
 using Pepipunto.Core;
 using Pepipunto.Models;
 using Pepipunto.Services;
@@ -23,9 +25,9 @@ namespace Pepipunto.UI
         private readonly ObservableCollection<string> _wordExceptions = new ObservableCollection<string>();
         private readonly ObservableCollection<string> _processExceptions = new ObservableCollection<string>();
         private readonly ObservableCollection<string> _history = new ObservableCollection<string>();
-        private readonly ObservableCollection<ClipboardEntry> _clipboardHistory = new ObservableCollection<ClipboardEntry>();
 
-        private QuickPhraseNode _selectedQuickNode;
+        private QuickTreeEntry _selectedQuickEntry;
+        private bool _quickDirty;
         private bool _isInitializing = true;
 
         public MainWindow(
@@ -48,7 +50,6 @@ namespace Pepipunto.UI
             WordExceptionsListBox.ItemsSource = _wordExceptions;
             ProcessExceptionsListBox.ItemsSource = _processExceptions;
             HistoryListBox.ItemsSource = _history;
-            ClipboardHistoryListBox.ItemsSource = _clipboardHistory;
             SettingsPathText.Text = "Настройки: " + _settingsService.SettingsFilePath;
 
             _engine.CurrentBufferUpdated += OnCurrentBufferUpdated;
@@ -58,8 +59,18 @@ namespace Pepipunto.UI
             _quickData.Changed += OnQuickDataChanged;
             _quickData.HistoryChanged += OnQuickDataHistoryChanged;
 
+            IsVisibleChanged += MainWindow_IsVisibleChanged;
+
             RefreshState();
             _isInitializing = false;
+        }
+
+        private void MainWindow_IsVisibleChanged(object sender, DependencyPropertyChangedEventArgs e)
+        {
+            if (IsVisible && _quickDirty)
+            {
+                RefreshQuickPhrases();
+            }
         }
 
         /// <summary>
@@ -68,6 +79,7 @@ namespace Pepipunto.UI
         public void ShowQuickPhrasesTab()
         {
             MainTabs.SelectedIndex = 2;
+            RefreshQuickPhrases();
         }
 
         public void RefreshState()
@@ -106,7 +118,6 @@ namespace Pepipunto.UI
             }
 
             RefreshQuickPhrases();
-            RefreshClipboardHistory();
         }
 
         private void OnCurrentBufferUpdated(object sender, string buffer)
@@ -298,33 +309,91 @@ namespace Pepipunto.UI
 
         private void OnQuickDataChanged(object sender, EventArgs e)
         {
-            Dispatcher.BeginInvoke(new Action(RefreshQuickPhrases));
+            RequestQuickRefresh();
         }
 
         private void OnQuickDataHistoryChanged(object sender, EventArgs e)
         {
-            Dispatcher.BeginInvoke(new Action(RefreshClipboardHistory));
+            RequestQuickRefresh();
+        }
+
+        /// <summary>
+        /// Перестраивает дерево только когда окно видимо: история буфера может меняться часто,
+        /// поэтому при скрытом окне достаточно запомнить флаг и обновить при показе.
+        /// </summary>
+        private void RequestQuickRefresh()
+        {
+            Dispatcher.BeginInvoke(new Action(() =>
+            {
+                if (IsVisible)
+                {
+                    RefreshQuickPhrases();
+                }
+                else
+                {
+                    _quickDirty = true;
+                }
+            }));
+        }
+
+        /// <summary>
+        /// Строка дерева быстрых фраз: фраза/папка либо запись истории буфера.
+        /// Tag у TreeViewItem всегда QuickTreeEntry — обработчики не путают типы.
+        /// </summary>
+        private sealed class QuickTreeEntry
+        {
+            public int Number;
+            public string Title;
+            public bool IsFolder;
+            public bool IsHistoryFolder;
+            public QuickPhraseNode Node;
+            public ClipboardEntry Entry;
+            public string PathText;
+
+            public QuickTreeEntry()
+            {
+                Title = string.Empty;
+                PathText = string.Empty;
+            }
+        }
+
+        private QuickPhraseNode SelectedQuickNode
+        {
+            get { return _selectedQuickEntry != null ? _selectedQuickEntry.Node : null; }
         }
 
         private void RefreshQuickPhrases()
         {
-            QuickPhraseNode keep = _selectedQuickNode;
+            _quickDirty = false;
+            QuickTreeEntry keep = _selectedQuickEntry;
 
             QuickPhrasesTree.Items.Clear();
-            AddQuickTreeItems(QuickPhrasesTree.Items, _quickData.Root);
+            AddQuickTreeItems(QuickPhrasesTree.Items, _quickData.Root, string.Empty);
+
+            if (_quickData.History.Count > 0)
+            {
+                AddQuickHistoryItem(QuickPhrasesTree.Items, QuickPhrasesTree.Items.Count + 1);
+            }
+
+            QuickTreeEmptyHint.Visibility = (_quickData.Root.Count == 0 && _quickData.History.Count == 0)
+                ? Visibility.Visible
+                : Visibility.Collapsed;
 
             TreeViewItem restored = keep != null ? FindTreeViewItem(QuickPhrasesTree.Items, keep) : null;
             if (restored != null)
             {
+                ExpandAncestors(restored);
                 restored.IsSelected = true;
+                restored.BringIntoView();
             }
-            else
+            else if (keep != null)
             {
-                _selectedQuickNode = null;
+                _selectedQuickEntry = null;
+                UpdateQuickDetailsPane();
             }
         }
 
-        private static void AddQuickTreeItems(ItemCollection items, System.Collections.Generic.List<QuickPhraseNode> nodes)
+        private void AddQuickTreeItems(ItemCollection items, System.Collections.Generic.List<QuickPhraseNode> nodes, string parentPath)
         {
             if (nodes == null)
                 return;
@@ -335,22 +404,133 @@ namespace Pepipunto.UI
                 if (node == null)
                     continue;
 
-                TreeViewItem item = new TreeViewItem();
-                item.Header = node.IsFolder ? node.Title + "/" : node.Title;
-                item.Tag = node;
-                item.IsExpanded = true;
-                item.FontWeight = node.IsFolder ? FontWeights.SemiBold : FontWeights.Normal;
+                QuickTreeEntry entry = new QuickTreeEntry();
+                entry.Number = i + 1;
+                entry.Title = node.Title;
+                entry.IsFolder = node.IsFolder;
+                entry.Node = node;
+                entry.PathText = parentPath;
 
+                TreeViewItem item = new TreeViewItem();
+                item.Header = CreateQuickHeader(entry);
+                item.Tag = entry;
+                item.IsExpanded = true;
+
+                string childPath = parentPath.Length == 0 ? node.Title : parentPath + " › " + node.Title;
                 if (node.Children != null && node.Children.Count > 0)
                 {
-                    AddQuickTreeItems(item.Items, node.Children);
+                    AddQuickTreeItems(item.Items, node.Children, childPath);
                 }
 
                 items.Add(item);
             }
         }
 
-        private static TreeViewItem FindTreeViewItem(ItemCollection items, object tag)
+        /// <summary>
+        /// История буфера обмена показывается в дереве как последняя папка —
+        /// так её номер совпадает с номером в окне Ctrl + U.
+        /// </summary>
+        private void AddQuickHistoryItem(ItemCollection items, int number)
+        {
+            QuickTreeEntry folderEntry = new QuickTreeEntry();
+            folderEntry.Number = number;
+            folderEntry.Title = "История буфера обмена";
+            folderEntry.IsFolder = true;
+            folderEntry.IsHistoryFolder = true;
+
+            TreeViewItem folderItem = new TreeViewItem();
+            folderItem.Header = CreateQuickHeader(folderEntry);
+            folderItem.Tag = folderEntry;
+            folderItem.IsExpanded = false;
+
+            for (int i = 0; i < _quickData.History.Count; i++)
+            {
+                ClipboardEntry entry = _quickData.History[i];
+                if (entry == null)
+                    continue;
+
+                QuickTreeEntry entryInfo = new QuickTreeEntry();
+                entryInfo.Number = i + 1;
+                entryInfo.Title = entry.Preview;
+                entryInfo.Entry = entry;
+                entryInfo.PathText = "История буфера обмена";
+
+                TreeViewItem item = new TreeViewItem();
+                item.Header = CreateQuickHeader(entryInfo);
+                item.Tag = entryInfo;
+                folderItem.Items.Add(item);
+            }
+
+            items.Add(folderItem);
+        }
+
+        /// <summary>
+        /// Заголовок строки: номер (совпадает с окном вызова), иконка папки и название.
+        /// </summary>
+        private object CreateQuickHeader(QuickTreeEntry entry)
+        {
+            StackPanel panel = new StackPanel();
+            panel.Orientation = Orientation.Horizontal;
+
+            TextBlock number = new TextBlock();
+            number.Text = entry.Number.ToString();
+            number.FontSize = 11;
+            number.FontWeight = FontWeights.SemiBold;
+            number.Foreground = new SolidColorBrush(Color.FromRgb(0x47, 0x55, 0x69));
+            number.HorizontalAlignment = HorizontalAlignment.Center;
+            number.VerticalAlignment = VerticalAlignment.Center;
+
+            Border badge = new Border();
+            badge.Background = new SolidColorBrush(Color.FromRgb(0xEE, 0xF2, 0xF7));
+            badge.CornerRadius = new CornerRadius(4);
+            badge.Height = 18;
+            badge.MinWidth = 20;
+            badge.Padding = new Thickness(5, 0, 5, 0);
+            badge.Margin = new Thickness(0, 0, 8, 0);
+            badge.VerticalAlignment = VerticalAlignment.Center;
+            badge.Child = number;
+            panel.Children.Add(badge);
+
+            if (entry.IsFolder)
+            {
+                Path icon = new Path();
+                icon.Data = (Geometry)FindResource("IconFolder");
+                icon.Width = 12;
+                icon.Height = 12;
+                icon.Stretch = Stretch.Uniform;
+                icon.Stroke = new SolidColorBrush(Color.FromRgb(0x94, 0xA3, 0xB8));
+                icon.StrokeThickness = 1.3;
+                icon.Margin = new Thickness(0, 0, 6, 0);
+                icon.VerticalAlignment = VerticalAlignment.Center;
+                panel.Children.Add(icon);
+            }
+
+            TextBlock title = new TextBlock();
+            title.Text = entry.Title;
+            title.VerticalAlignment = VerticalAlignment.Center;
+            title.TextTrimming = TextTrimming.CharacterEllipsis;
+            title.FontWeight = entry.IsFolder ? FontWeights.SemiBold : FontWeights.Normal;
+            title.Foreground = new SolidColorBrush(Color.FromRgb(0x1E, 0x29, 0x3B));
+            panel.Children.Add(title);
+
+            return panel;
+        }
+
+        private static bool IsSameQuickEntry(QuickTreeEntry current, QuickTreeEntry keep)
+        {
+            if (current == null || keep == null)
+                return false;
+
+            if (keep.Node != null)
+                return ReferenceEquals(current.Node, keep.Node);
+
+            if (keep.Entry != null)
+                return ReferenceEquals(current.Entry, keep.Entry);
+
+            return keep.IsHistoryFolder && current.IsHistoryFolder;
+        }
+
+        private static TreeViewItem FindTreeViewItem(ItemCollection items, QuickTreeEntry keep)
         {
             foreach (object entry in items)
             {
@@ -358,10 +538,10 @@ namespace Pepipunto.UI
                 if (item == null)
                     continue;
 
-                if (ReferenceEquals(item.Tag, tag))
+                if (IsSameQuickEntry(item.Tag as QuickTreeEntry, keep))
                     return item;
 
-                TreeViewItem nested = FindTreeViewItem(item.Items, tag);
+                TreeViewItem nested = FindTreeViewItem(item.Items, keep);
                 if (nested != null)
                     return nested;
             }
@@ -369,33 +549,146 @@ namespace Pepipunto.UI
             return null;
         }
 
-        private void RefreshClipboardHistory()
+        /// <summary>
+        /// Выделяет строку дерева, соответствующую узлу, и прокручивает к ней.
+        /// </summary>
+        private void SelectQuickNode(QuickPhraseNode node)
         {
-            ClipboardEntry selected = ClipboardHistoryListBox.SelectedItem as ClipboardEntry;
+            if (node == null)
+                return;
 
-            _clipboardHistory.Clear();
-            foreach (ClipboardEntry entry in _quickData.History)
-            {
-                _clipboardHistory.Add(entry);
-            }
+            QuickTreeEntry probe = new QuickTreeEntry();
+            probe.Node = node;
 
-            if (selected != null)
+            TreeViewItem item = FindTreeViewItem(QuickPhrasesTree.Items, probe);
+            if (item == null)
+                return;
+
+            ExpandAncestors(item);
+            item.IsSelected = true;
+            item.BringIntoView();
+        }
+
+        private static void ExpandAncestors(TreeViewItem item)
+        {
+            DependencyObject parent = ItemsControl.ItemsControlFromItemContainer(item);
+            TreeViewItem parentItem = parent as TreeViewItem;
+            while (parentItem != null)
             {
-                for (int i = 0; i < _clipboardHistory.Count; i++)
-                {
-                    if (ReferenceEquals(_clipboardHistory[i], selected))
-                    {
-                        ClipboardHistoryListBox.SelectedIndex = i;
-                        break;
-                    }
-                }
+                parentItem.IsExpanded = true;
+                parent = ItemsControl.ItemsControlFromItemContainer(parentItem);
+                parentItem = parent as TreeViewItem;
             }
         }
 
         private void QuickPhrasesTree_SelectedItemChanged(object sender, RoutedPropertyChangedEventArgs<object> e)
         {
             TreeViewItem item = e.NewValue as TreeViewItem;
-            _selectedQuickNode = item != null ? item.Tag as QuickPhraseNode : null;
+            _selectedQuickEntry = item != null ? item.Tag as QuickTreeEntry : null;
+            UpdateQuickDetailsPane();
+        }
+
+        /// <summary>
+        /// Правая панель: содержимое выбранной записи и доступные действия.
+        /// </summary>
+        private void UpdateQuickDetailsPane()
+        {
+            QuickTreeEntry entry = _selectedQuickEntry;
+            bool hasSelection = entry != null;
+
+            QuickEmptyHint.Visibility = hasSelection ? Visibility.Collapsed : Visibility.Visible;
+            QuickDetailsPanel.Visibility = hasSelection ? Visibility.Visible : Visibility.Collapsed;
+
+            bool isEditable = hasSelection && entry.Node != null;
+            QuickEditButton.IsEnabled = isEditable;
+            QuickDeleteButton.IsEnabled = isEditable;
+            QuickUpButton.IsEnabled = isEditable;
+            QuickDownButton.IsEnabled = isEditable;
+
+            QuickPreviewEditButton.IsEnabled = isEditable;
+            QuickPreviewClearButton.Visibility = hasSelection && entry.IsHistoryFolder ? Visibility.Visible : Visibility.Collapsed;
+
+            bool canCopy = hasSelection && (entry.Entry != null || (entry.Node != null && !entry.Node.IsFolder));
+            QuickPreviewCopyButton.IsEnabled = canCopy;
+
+            if (!hasSelection)
+            {
+                QuickPreviewTitle.Text = string.Empty;
+                QuickPreviewMeta.Text = string.Empty;
+                QuickPreviewText.Text = string.Empty;
+                return;
+            }
+
+            QuickPreviewTitle.Text = entry.Title;
+
+            if (entry.IsHistoryFolder)
+            {
+                QuickPreviewMeta.Text = "Автоматическая папка · " + _quickData.History.Count + " записей";
+                QuickPreviewText.Text =
+                    "Записи собираются автоматически и доступны в окне Ctrl + U как последняя папка. "
+                    + "Редактировать их нельзя, но можно скопировать обратно в буфер обмена.";
+                return;
+            }
+
+            if (entry.Entry != null)
+            {
+                QuickPreviewMeta.Text = "История буфера · " + entry.Entry.Timestamp.ToString("dd.MM.yyyy HH:mm")
+                    + " · " + entry.Entry.Text.Length + " симв.";
+                QuickPreviewText.Text = entry.Entry.Text;
+                return;
+            }
+
+            if (entry.Node.IsFolder)
+            {
+                int count = entry.Node.Children != null ? entry.Node.Children.Count : 0;
+                QuickPreviewMeta.Text = "Папка · " + count + " элементов"
+                    + (entry.PathText.Length > 0 ? " · " + entry.PathText : string.Empty);
+                QuickPreviewText.Text = BuildFolderSummary(entry.Node);
+                return;
+            }
+
+            string text = entry.Node.Text ?? string.Empty;
+            QuickPreviewMeta.Text = "Фраза · " + text.Length + " симв."
+                + (entry.PathText.Length > 0 ? " · " + entry.PathText : string.Empty);
+            QuickPreviewText.Text = text;
+        }
+
+        private static string BuildFolderSummary(QuickPhraseNode folder)
+        {
+            if (folder.Children == null || folder.Children.Count == 0)
+                return "Папка пуста.";
+
+            StringBuilder builder = new StringBuilder();
+            for (int i = 0; i < folder.Children.Count; i++)
+            {
+                QuickPhraseNode child = folder.Children[i];
+                if (child == null)
+                    continue;
+
+                builder.Append((i + 1).ToString());
+                builder.Append(". ");
+                builder.Append(child.Title);
+                if (child.IsFolder)
+                    builder.Append("/");
+                builder.Append(Environment.NewLine);
+            }
+
+            return builder.ToString().TrimEnd();
+        }
+
+        private string GetSelectedQuickText()
+        {
+            QuickTreeEntry entry = _selectedQuickEntry;
+            if (entry == null)
+                return string.Empty;
+
+            if (entry.Entry != null)
+                return entry.Entry.Text ?? string.Empty;
+
+            if (entry.Node != null && !entry.Node.IsFolder)
+                return entry.Node.Text ?? string.Empty;
+
+            return string.Empty;
         }
 
         /// <summary>
@@ -403,7 +696,7 @@ namespace Pepipunto.UI
         /// </summary>
         private QuickPhraseNode GetTargetFolder()
         {
-            QuickPhraseNode selected = _selectedQuickNode;
+            QuickPhraseNode selected = SelectedQuickNode;
             if (selected == null)
                 return null;
 
@@ -419,8 +712,10 @@ namespace Pepipunto.UI
             if (editor.ShowDialog() != true)
                 return;
 
-            _quickData.AddNode(QuickPhraseNode.CreatePhrase(editor.ResultTitle, editor.ResultText), target);
+            QuickPhraseNode created = QuickPhraseNode.CreatePhrase(editor.ResultTitle, editor.ResultText);
+            _quickData.AddNode(created, target);
             RefreshQuickPhrases();
+            SelectQuickNode(created);
         }
 
         private void AddQuickFolder_Click(object sender, RoutedEventArgs e)
@@ -432,13 +727,15 @@ namespace Pepipunto.UI
             if (editor.ShowDialog() != true)
                 return;
 
-            _quickData.AddNode(QuickPhraseNode.CreateFolder(editor.ResultTitle), target);
+            QuickPhraseNode created = QuickPhraseNode.CreateFolder(editor.ResultTitle);
+            _quickData.AddNode(created, target);
             RefreshQuickPhrases();
+            SelectQuickNode(created);
         }
 
         private void EditQuickNode_Click(object sender, RoutedEventArgs e)
         {
-            QuickPhraseNode node = _selectedQuickNode;
+            QuickPhraseNode node = SelectedQuickNode;
             if (node == null)
             {
                 MessageBox.Show("Выберите фразу или папку в списке.", "Pepipunto", MessageBoxButton.OK, MessageBoxImage.Information);
@@ -462,7 +759,7 @@ namespace Pepipunto.UI
 
         private void DeleteQuickNode_Click(object sender, RoutedEventArgs e)
         {
-            QuickPhraseNode node = _selectedQuickNode;
+            QuickPhraseNode node = SelectedQuickNode;
             if (node == null)
             {
                 MessageBox.Show("Выберите фразу или папку в списке.", "Pepipunto", MessageBoxButton.OK, MessageBoxImage.Information);
@@ -482,7 +779,7 @@ namespace Pepipunto.UI
             if (answer != MessageBoxResult.Yes)
                 return;
 
-            _selectedQuickNode = null;
+            _selectedQuickEntry = null;
             _quickData.RemoveNode(node);
             RefreshQuickPhrases();
         }
@@ -499,7 +796,7 @@ namespace Pepipunto.UI
 
         private void MoveSelectedQuickNode(int delta)
         {
-            QuickPhraseNode node = _selectedQuickNode;
+            QuickPhraseNode node = SelectedQuickNode;
             if (node == null)
                 return;
 
@@ -526,16 +823,36 @@ namespace Pepipunto.UI
             }
         }
 
-        private void ClipboardHistoryListBox_MouseDoubleClick(object sender, MouseButtonEventArgs e)
+        /// <summary>
+        /// Двойной клик по фразе открывает редактор, по записи истории — копирует текст.
+        /// Папки не открываем: двойной клик по ним штатно разворачивает дерево.
+        /// </summary>
+        private void QuickPhrasesTree_MouseDoubleClick(object sender, MouseButtonEventArgs e)
         {
-            ClipboardEntry entry = ClipboardHistoryListBox.SelectedItem as ClipboardEntry;
-            if (entry == null || string.IsNullOrEmpty(entry.Text))
+            QuickTreeEntry entry = _selectedQuickEntry;
+            if (entry == null)
+                return;
+
+            if (entry.Entry != null)
+            {
+                CopyQuickText_Click(sender, e);
+            }
+            else if (entry.Node != null && !entry.Node.IsFolder)
+            {
+                EditQuickNode_Click(sender, e);
+            }
+        }
+
+        private void CopyQuickText_Click(object sender, RoutedEventArgs e)
+        {
+            string text = GetSelectedQuickText();
+            if (string.IsNullOrEmpty(text))
                 return;
 
             ClipboardMonitor.SuppressCapture(600);
-            if (NativeMethods.TrySetClipboardText(entry.Text))
+            if (NativeMethods.TrySetClipboardText(text))
             {
-                StatusText.Text = "Запись истории скопирована в буфер обмена";
+                StatusText.Text = "Текст скопирован в буфер обмена";
             }
         }
 

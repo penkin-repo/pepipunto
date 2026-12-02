@@ -9,6 +9,152 @@
         MinWidth="600"
         WindowStartupLocation="CenterScreen"
         Background="#F6F7F9">
+    <Window.Resources>
+        <!-- Векторные иконки: не зависят от установленных шрифтов и системных тем -->
+        <PathGeometry x:Key="IconPlus" Figures="M6,1 L6,11 M1,6 L11,6" />
+        <PathGeometry x:Key="IconFolder" Figures="M1,3.2 L1,10.2 L11,10.2 L11,4.2 L5.8,4.2 L4.8,3.2 Z" />
+        <PathGeometry x:Key="IconFolderPlus" Figures="M1,3.2 L1,10.2 L11,10.2 L11,4.2 L5.8,4.2 L4.8,3.2 Z M6,5.6 L6,9 M4.3,7.3 L7.7,7.3" />
+        <PathGeometry x:Key="IconPencil" Figures="M1,11 L2.1,7.9 L8.4,1.6 L10.4,3.6 L4.1,9.9 Z M7.1,2.9 L9.1,4.9" />
+        <PathGeometry x:Key="IconTrash" Figures="M1,3 L11,3 M3.4,3 L3.4,1.4 L8.6,1.4 L8.6,3 M2,3 L2.8,11 L9.2,11 L10,3 M4.8,5.2 L4.8,8.8 M7.2,5.2 L7.2,8.8" />
+        <PathGeometry x:Key="IconArrowUp" Figures="M6,11 L6,1 M2,5 L6,1 L10,5" />
+        <PathGeometry x:Key="IconArrowDown" Figures="M6,1 L6,11 M2,7 L6,11 L10,7" />
+        <PathGeometry x:Key="IconCopy" Figures="M4,4 L10,4 L10,11 L4,11 Z M2,8 L2,1 L8,1 L8,2.6" />
+        <PathGeometry x:Key="IconChevron" Figures="M4,2 L8,6 L4,10" />
+
+        <Style x:Key="IconPath" TargetType="Path">
+            <Setter Property="Width" Value="12" />
+            <Setter Property="Height" Value="12" />
+            <Setter Property="Stretch" Value="Uniform" />
+            <Setter Property="Stroke" Value="#475569" />
+            <Setter Property="StrokeThickness" Value="1.3" />
+            <Setter Property="StrokeStartLineCap" Value="Round" />
+            <Setter Property="StrokeEndLineCap" Value="Round" />
+            <Setter Property="StrokeLineJoin" Value="Round" />
+            <Setter Property="VerticalAlignment" Value="Center" />
+        </Style>
+
+        <!-- Кнопки панели инструментов: одинаковая высота и аккуратные отступы -->
+        <Style x:Key="QuickToolButton" TargetType="Button">
+            <Setter Property="Height" Value="30" />
+            <Setter Property="Padding" Value="9,0" />
+            <Setter Property="Margin" Value="0,0,6,4" />
+            <Setter Property="Cursor" Value="Hand" />
+            <Setter Property="FontSize" Value="12" />
+            <Setter Property="Foreground" Value="#334155" />
+            <Setter Property="Background" Value="White" />
+            <Setter Property="BorderBrush" Value="#DCE3EA" />
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="Button">
+                        <Border x:Name="Bd"
+                                Background="{TemplateBinding Background}"
+                                BorderBrush="{TemplateBinding BorderBrush}"
+                                BorderThickness="1"
+                                CornerRadius="5"
+                                Padding="{TemplateBinding Padding}">
+                            <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center" />
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="Bd" Property="Background" Value="#F1F5F9" />
+                            </Trigger>
+                            <Trigger Property="IsPressed" Value="True">
+                                <Setter TargetName="Bd" Property="Background" Value="#E2E8F0" />
+                            </Trigger>
+                            <Trigger Property="IsEnabled" Value="False">
+                                <Setter Property="Opacity" Value="0.4" />
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+
+        <Style x:Key="QuickIconButton" TargetType="Button" BasedOn="{StaticResource QuickToolButton}">
+            <Setter Property="Padding" Value="8,0" />
+        </Style>
+
+        <!-- Строка дерева: бейдж с номером, иконка папки и аккуратная подсветка -->
+        <Style x:Key="QuickTreeItem" TargetType="TreeViewItem">
+            <Setter Property="Padding" Value="4,2" />
+            <Setter Property="Margin" Value="0,1,0,1" />
+            <Setter Property="HorizontalContentAlignment" Value="Stretch" />
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="TreeViewItem">
+                        <Grid>
+                            <Grid.RowDefinitions>
+                                <RowDefinition Height="Auto" />
+                                <RowDefinition Height="Auto" />
+                            </Grid.RowDefinitions>
+                            <Border x:Name="Row"
+                                    Background="Transparent"
+                                    CornerRadius="4"
+                                    Padding="{TemplateBinding Padding}"
+                                    SnapsToDevicePixels="True">
+                                <Grid>
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="14" />
+                                        <ColumnDefinition Width="*" />
+                                    </Grid.ColumnDefinitions>
+                                    <ToggleButton x:Name="Expander"
+                                                  Focusable="False"
+                                                  ClickMode="Press"
+                                                  IsChecked="{Binding IsExpanded, RelativeSource={RelativeSource TemplatedParent}}">
+                                        <ToggleButton.Template>
+                                            <ControlTemplate TargetType="ToggleButton">
+                                                <Border Background="Transparent" Width="14" Height="14">
+                                                    <Path x:Name="Arrow"
+                                                          Data="{StaticResource IconChevron}"
+                                                          Stroke="#94A3B8"
+                                                          StrokeThickness="1.4"
+                                                          StrokeStartLineCap="Round"
+                                                          StrokeEndLineCap="Round"
+                                                          Stretch="Uniform"
+                                                          Width="7" Height="9"
+                                                          HorizontalAlignment="Center"
+                                                          VerticalAlignment="Center" />
+                                                </Border>
+                                                <ControlTemplate.Triggers>
+                                                    <Trigger Property="IsChecked" Value="True">
+                                                        <Setter TargetName="Arrow" Property="LayoutTransform">
+                                                            <Setter.Value>
+                                                                <RotateTransform Angle="90" />
+                                                            </Setter.Value>
+                                                        </Setter>
+                                                    </Trigger>
+                                                </ControlTemplate.Triggers>
+                                            </ControlTemplate>
+                                        </ToggleButton.Template>
+                                    </ToggleButton>
+                                    <ContentPresenter Grid.Column="1"
+                                                      ContentSource="Header"
+                                                      HorizontalAlignment="Stretch"
+                                                      VerticalAlignment="Center" />
+                                </Grid>
+                            </Border>
+                            <ItemsPresenter x:Name="ItemsHost" Grid.Row="1" Margin="14,0,0,0" />
+                        </Grid>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsExpanded" Value="False">
+                                <Setter TargetName="ItemsHost" Property="Visibility" Value="Collapsed" />
+                            </Trigger>
+                            <Trigger Property="HasItems" Value="False">
+                                <Setter TargetName="Expander" Property="Visibility" Value="Hidden" />
+                            </Trigger>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="Row" Property="Background" Value="#F1F5F9" />
+                            </Trigger>
+                            <Trigger Property="IsSelected" Value="True">
+                                <Setter TargetName="Row" Property="Background" Value="#E0F2FE" />
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+    </Window.Resources>
+
     <Grid Margin="14">
         <Grid.RowDefinitions>
             <RowDefinition Height="Auto" />
@@ -133,35 +279,144 @@
             <!-- Вкладка 3: Быстрые фразы (Ctrl + U) и история буфера обмена -->
             <TabItem Header="Быстрые фразы">
                 <Grid Margin="12">
-                    <Grid.ColumnDefinitions>
-                        <ColumnDefinition Width="*" />
-                        <ColumnDefinition Width="12" />
-                        <ColumnDefinition Width="260" />
-                    </Grid.ColumnDefinitions>
+                    <Grid.RowDefinitions>
+                        <RowDefinition Height="Auto" />
+                        <RowDefinition Height="*" />
+                    </Grid.RowDefinitions>
 
-                    <DockPanel Grid.Column="0">
-                        <WrapPanel DockPanel.Dock="Top" Margin="0,0,0,8">
-                            <Button Content="Новая фраза" Margin="0,0,6,0" Padding="10,3" Click="AddQuickPhrase_Click" />
-                            <Button Content="Новая папка" Margin="0,0,6,0" Padding="10,3" Click="AddQuickFolder_Click" />
-                            <Button Content="Изменить" Margin="0,0,6,0" Padding="10,3" Click="EditQuickNode_Click" />
-                            <Button Content="Удалить" Margin="0,0,6,0" Padding="10,3" Click="DeleteQuickNode_Click" />
-                            <Button Content="Вверх" Margin="0,0,6,0" Padding="10,3" Click="QuickNodeUp_Click" />
-                            <Button Content="Вниз" Padding="10,3" Click="QuickNodeDown_Click" />
-                        </WrapPanel>
-                        <TextBlock DockPanel.Dock="Bottom"
-                                   FontSize="11"
-                                   Foreground="#64748B"
-                                   TextWrapping="Wrap"
-                                   Margin="0,6,0,0"
-                                   Text="Ctrl + U в любой программе: цифра сразу вставляет фразу или открывает папку (11 — одиннадцатая группа), стрелки и Enter — навигация." />
-                        <TreeView x:Name="QuickPhrasesTree" SelectedItemChanged="QuickPhrasesTree_SelectedItemChanged" />
-                    </DockPanel>
+                    <StackPanel Grid.Row="0" Margin="0,0,0,10">
+                        <TextBlock Text="Быстрые фразы и история буфера обмена"
+                                   FontSize="14" FontWeight="SemiBold" Foreground="#1E293B" />
+                        <TextBlock FontSize="11" Foreground="#64748B" TextWrapping="Wrap" Margin="0,2,0,0"
+                                   Text="Ctrl + U в любой программе: цифра сразу вставляет фразу или открывает папку (11 — одиннадцатая группа), стрелки и Enter — навигация. Номера в списке совпадают с номерами в окне вызова." />
+                    </StackPanel>
 
-                    <DockPanel Grid.Column="2">
-                        <TextBlock DockPanel.Dock="Top" Text="История буфера обмена:" FontWeight="SemiBold" Margin="0,0,0,6" />
-                        <Button DockPanel.Dock="Bottom" Content="Очистить историю" Margin="0,6,0,0" Click="ClearClipboardHistory_Click" />
-                        <ListBox x:Name="ClipboardHistoryListBox" DisplayMemberPath="Preview" MouseDoubleClick="ClipboardHistoryListBox_MouseDoubleClick" />
-                    </DockPanel>
+                    <Grid Grid.Row="1">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="12" />
+                            <ColumnDefinition Width="320" />
+                        </Grid.ColumnDefinitions>
+
+                        <Border Grid.Column="0" Background="White" BorderBrush="#DCDFE4" BorderThickness="1" CornerRadius="6" Padding="10">
+                            <DockPanel>
+                                <WrapPanel DockPanel.Dock="Top" Margin="0,0,0,8">
+                                    <Button Style="{StaticResource QuickToolButton}" Click="AddQuickPhrase_Click" ToolTip="Создать фразу в выбранной папке или в корне">
+                                        <StackPanel Orientation="Horizontal">
+                                            <Path Style="{StaticResource IconPath}" Data="{StaticResource IconPlus}" />
+                                            <TextBlock Text="Фраза" Margin="6,0,0,0" VerticalAlignment="Center" />
+                                        </StackPanel>
+                                    </Button>
+                                    <Button Style="{StaticResource QuickToolButton}" Click="AddQuickFolder_Click" ToolTip="Создать папку">
+                                        <StackPanel Orientation="Horizontal">
+                                            <Path Style="{StaticResource IconPath}" Data="{StaticResource IconFolderPlus}" />
+                                            <TextBlock Text="Папка" Margin="6,0,0,0" VerticalAlignment="Center" />
+                                        </StackPanel>
+                                    </Button>
+                                    <Button x:Name="QuickEditButton" Style="{StaticResource QuickIconButton}" Click="EditQuickNode_Click" ToolTip="Изменить выбранную запись" AutomationProperties.Name="Изменить">
+                                        <Path Style="{StaticResource IconPath}" Data="{StaticResource IconPencil}" />
+                                    </Button>
+                                    <Button x:Name="QuickDeleteButton" Style="{StaticResource QuickIconButton}" Click="DeleteQuickNode_Click" ToolTip="Удалить выбранную запись" AutomationProperties.Name="Удалить">
+                                        <Path Style="{StaticResource IconPath}" Data="{StaticResource IconTrash}" />
+                                    </Button>
+                                    <Button x:Name="QuickUpButton" Style="{StaticResource QuickIconButton}" Click="QuickNodeUp_Click" ToolTip="Переместить выше" AutomationProperties.Name="Переместить выше">
+                                        <Path Style="{StaticResource IconPath}" Data="{StaticResource IconArrowUp}" />
+                                    </Button>
+                                    <Button x:Name="QuickDownButton" Style="{StaticResource QuickIconButton}" Click="QuickNodeDown_Click" ToolTip="Переместить ниже" AutomationProperties.Name="Переместить ниже">
+                                        <Path Style="{StaticResource IconPath}" Data="{StaticResource IconArrowDown}" />
+                                    </Button>
+                                </WrapPanel>
+
+                                <Grid>
+                                    <TreeView x:Name="QuickPhrasesTree"
+                                              BorderThickness="0"
+                                              Background="Transparent"
+                                              ItemContainerStyle="{StaticResource QuickTreeItem}"
+                                              ScrollViewer.HorizontalScrollBarVisibility="Disabled"
+                                              SelectedItemChanged="QuickPhrasesTree_SelectedItemChanged"
+                                              MouseDoubleClick="QuickPhrasesTree_MouseDoubleClick" />
+                                    <TextBlock x:Name="QuickTreeEmptyHint"
+                                               Text="Пока нет быстрых фраз. Нажмите «Фраза», чтобы создать первую."
+                                               FontSize="12" Foreground="#94A3B8" TextWrapping="Wrap" TextAlignment="Center"
+                                               HorizontalAlignment="Center" VerticalAlignment="Center"
+                                               Margin="16" Visibility="Collapsed" />
+                                </Grid>
+                            </DockPanel>
+                        </Border>
+
+                        <Border Grid.Column="2" Background="White" BorderBrush="#DCDFE4" BorderThickness="1" CornerRadius="6" Padding="12">
+                            <Grid>
+                                <Grid.RowDefinitions>
+                                    <RowDefinition Height="Auto" />
+                                    <RowDefinition Height="*" />
+                                </Grid.RowDefinitions>
+
+                                <TextBlock Grid.Row="0" Text="СОДЕРЖИМОЕ" FontSize="10" FontWeight="SemiBold" Foreground="#94A3B8" Margin="0,0,0,8" />
+
+                                <Grid Grid.Row="1">
+                                    <TextBlock x:Name="QuickEmptyHint"
+                                               Text="Выберите фразу или папку в списке"
+                                               FontSize="12" Foreground="#94A3B8" TextWrapping="Wrap" TextAlignment="Center"
+                                               HorizontalAlignment="Center" VerticalAlignment="Center" />
+
+                                    <Grid x:Name="QuickDetailsPanel" Visibility="Collapsed">
+                                        <Grid.RowDefinitions>
+                                            <RowDefinition Height="Auto" />
+                                            <RowDefinition Height="Auto" />
+                                            <RowDefinition Height="*" />
+                                            <RowDefinition Height="Auto" />
+                                        </Grid.RowDefinitions>
+
+                                        <TextBlock x:Name="QuickPreviewTitle" Grid.Row="0"
+                                                   FontSize="14" FontWeight="SemiBold" Foreground="#1E293B" TextWrapping="Wrap" />
+                                        <TextBlock x:Name="QuickPreviewMeta" Grid.Row="1"
+                                                   FontSize="11" Foreground="#64748B" TextWrapping="Wrap" Margin="0,4,0,0" />
+                                        <TextBox x:Name="QuickPreviewText" Grid.Row="2"
+                                                 Margin="0,8,0,8"
+                                                 IsReadOnly="True"
+                                                 TextWrapping="Wrap"
+                                                 AcceptsReturn="True"
+                                                 VerticalScrollBarVisibility="Auto"
+                                                 HorizontalScrollBarVisibility="Disabled"
+                                                 Background="#F8FAFC"
+                                                 BorderBrush="#E2E8F0"
+                                                 Padding="8"
+                                                 FontSize="12"
+                                                 Foreground="#334155" />
+                                        <WrapPanel Grid.Row="3" HorizontalAlignment="Right">
+                                            <Button x:Name="QuickPreviewClearButton"
+                                                    Style="{StaticResource QuickIconButton}"
+                                                    Visibility="Collapsed"
+                                                    Click="ClearClipboardHistory_Click"
+                                                    ToolTip="Очистить историю буфера обмена"
+                                                    AutomationProperties.Name="Очистить историю">
+                                                <Path Style="{StaticResource IconPath}" Data="{StaticResource IconTrash}" />
+                                            </Button>
+                                            <Button x:Name="QuickPreviewCopyButton"
+                                                    Style="{StaticResource QuickToolButton}"
+                                                    Click="CopyQuickText_Click"
+                                                    ToolTip="Скопировать текст в буфер обмена">
+                                                <StackPanel Orientation="Horizontal">
+                                                    <Path Style="{StaticResource IconPath}" Data="{StaticResource IconCopy}" />
+                                                    <TextBlock Text="Копировать" Margin="6,0,0,0" VerticalAlignment="Center" />
+                                                </StackPanel>
+                                            </Button>
+                                            <Button x:Name="QuickPreviewEditButton"
+                                                    Style="{StaticResource QuickToolButton}"
+                                                    Margin="0"
+                                                    Click="EditQuickNode_Click"
+                                                    ToolTip="Изменить выбранную запись">
+                                                <StackPanel Orientation="Horizontal">
+                                                    <Path Style="{StaticResource IconPath}" Data="{StaticResource IconPencil}" />
+                                                    <TextBlock Text="Изменить" Margin="6,0,0,0" VerticalAlignment="Center" />
+                                                </StackPanel>
+                                            </Button>
+                                        </WrapPanel>
+                                    </Grid>
+                                </Grid>
+                            </Grid>
+                        </Border>
+                    </Grid>
                 </Grid>
             </TabItem>
 
