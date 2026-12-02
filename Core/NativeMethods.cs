@@ -74,6 +74,10 @@ namespace Pepipunto.Core
         public const uint CF_UNICODETEXT = 13;
         public const uint GMEM_MOVEABLE = 0x0002;
 
+        // Уведомление об изменении буфера обмена (Message-only окно)
+        public const int WM_CLIPBOARDUPDATE = 0x031D;
+        public static readonly IntPtr HWND_MESSAGE = new IntPtr(-3);
+
         public delegate IntPtr LowLevelKeyboardProc(int nCode, IntPtr wParam, IntPtr lParam);
 
         [StructLayout(LayoutKind.Sequential)]
@@ -166,6 +170,18 @@ namespace Pepipunto.Core
 
         [DllImport("user32.dll")]
         public static extern IntPtr GetForegroundWindow();
+
+        [DllImport("user32.dll", SetLastError = true)]
+        [return: MarshalAs(UnmanagedType.Bool)]
+        public static extern bool SetForegroundWindow(IntPtr hWnd);
+
+        [DllImport("user32.dll", SetLastError = true)]
+        [return: MarshalAs(UnmanagedType.Bool)]
+        public static extern bool AddClipboardFormatListener(IntPtr hwnd);
+
+        [DllImport("user32.dll", SetLastError = true)]
+        [return: MarshalAs(UnmanagedType.Bool)]
+        public static extern bool RemoveClipboardFormatListener(IntPtr hwnd);
 
         [DllImport("user32.dll", SetLastError = true)]
         public static extern uint GetWindowThreadProcessId(IntPtr hWnd, out uint lpdwProcessId);

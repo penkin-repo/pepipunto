@@ -69,6 +69,14 @@
       <Generator>MSBuild:Compile</Generator>
       <SubType>Designer</SubType>
     </Page>
+    <Page Include="UI\QuickPhraseEditorWindow.xaml">
+      <Generator>MSBuild:Compile</Generator>
+      <SubType>Designer</SubType>
+    </Page>
+    <Page Include="Modules\QuickPaste\QuickPastePopup.xaml">
+      <Generator>MSBuild:Compile</Generator>
+      <SubType>Designer</SubType>
+    </Page>
     <Compile Include="App.xaml.cs">
       <DependentUpon>App.xaml</DependentUpon>
       <SubType>Code</SubType>
@@ -80,13 +88,26 @@
     <Compile Include="Core\NumberToWordsConverter.cs" />
     <Compile Include="Core\TextReplacer.cs" />
     <Compile Include="Core\SwitcherEngine.cs" />
+    <Compile Include="Core\ClipboardMonitor.cs" />
     <Compile Include="Models\AppSettings.cs" />
+    <Compile Include="Models\QuickPhraseNode.cs" />
+    <Compile Include="Models\ClipboardEntry.cs" />
     <Compile Include="Modules\IScreenshotModule.cs" />
+    <Compile Include="Modules\QuickPaste\QuickPasteController.cs" />
+    <Compile Include="Modules\QuickPaste\QuickPastePopup.xaml.cs">
+      <DependentUpon>QuickPastePopup.xaml</DependentUpon>
+      <SubType>Code</SubType>
+    </Compile>
     <Compile Include="Services\SettingsService.cs" />
+    <Compile Include="Services\QuickDataService.cs" />
     <Compile Include="Services\AutoStartService.cs" />
     <Compile Include="Services\TrayIconService.cs" />
     <Compile Include="UI\MainWindow.xaml.cs">
       <DependentUpon>UI\MainWindow.xaml</DependentUpon>
+      <SubType>Code</SubType>
+    </Compile>
+    <Compile Include="UI\QuickPhraseEditorWindow.xaml.cs">
+      <DependentUpon>UI\QuickPhraseEditorWindow.xaml</DependentUpon>
       <SubType>Code</SubType>
     </Compile>
     <Compile Include="Properties\AssemblyInfo.cs" />

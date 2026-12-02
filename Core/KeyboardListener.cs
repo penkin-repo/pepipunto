@@ -556,10 +556,15 @@ namespace Pepipunto.Core
 
         private static bool IsPotentialHotkey(int vkCode, bool shift, bool ctrl, bool alt)
         {
-            // Pause/Break (ручная конвертация слова/выделения) или Ctrl+Shift+U (число прописью, как в Punto Switcher)
+            // Pause/Break (ручная конвертация слова/выделения)
             if (vkCode == NativeMethods.VK_PAUSE)
                 return true;
 
+            // Ctrl + U (быстрые фразы) — отдельно от Ctrl + Shift + U (число прописью)
+            if (ctrl && !shift && !alt && vkCode == NativeMethods.VK_U)
+                return true;
+
+            // Ctrl + Shift + U — число прописью, как в Punto Switcher
             if (ctrl && shift && !alt && vkCode == NativeMethods.VK_U)
                 return true;
 

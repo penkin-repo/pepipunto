@@ -64,6 +64,9 @@ namespace Pepipunto.Core
             if (transformer == null)
                 return false;
 
+            // Собственное копирование/вставка не должно попадать в историю буфера обмена
+            ClipboardMonitor.SuppressCapture(1500);
+
             // Сохраняем текущее содержимое буфера обмена, чтобы вернуть его после замены.
             // Используем Win32-буфер напрямую: он не привязан к WPF-диспетчеру и не может
             // заблокировать поток хука (иначе «виснет» клавиатура во всей системе).
@@ -180,7 +183,11 @@ namespace Pepipunto.Core
             return IntPtr.Zero;
         }
 
-        private static void ReleaseModifierKeys()
+        /// <summary>
+        /// Отпускает Shift/Ctrl/Alt, если они ещё физически зажаты, чтобы Unicode-ввод
+        /// не превратился в управляющие символы. Также используется модулем быстрых фраз.
+        /// </summary>
+        public static void ReleaseModifierKeys()
         {
             int[] modifiers =
             {
@@ -220,7 +227,10 @@ namespace Pepipunto.Core
             NativeMethods.SendInput((uint)inputs.Length, inputs, InputSize);
         }
 
-        private static void SendChord(ushort modifierVk, ushort keyVk)
+        /// <summary>
+        /// Отправляет простое сочетание клавиш (модификатор + клавиша), например Ctrl + V.
+        /// </summary>
+        public static void SendChord(ushort modifierVk, ushort keyVk)
         {
             NativeMethods.INPUT[] inputs = new NativeMethods.INPUT[4];
             inputs[0] = CreateKeyInput(modifierVk, 0, 0);
@@ -231,7 +241,10 @@ namespace Pepipunto.Core
             NativeMethods.SendInput((uint)inputs.Length, inputs, InputSize);
         }
 
-        private static void SendUnicodeString(string text)
+        /// <summary>
+        /// Печатает произвольный Unicode-текст в активное окно (независимо от раскладки).
+        /// </summary>
+        public static void SendUnicodeString(string text)
         {
             if (string.IsNullOrEmpty(text))
                 return;

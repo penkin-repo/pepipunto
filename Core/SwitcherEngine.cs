@@ -65,6 +65,12 @@ namespace Pepipunto.Core
         /// </summary>
         public event EventHandler<string> WordLearningPending;
 
+        /// <summary>
+        /// Срабатывает по Ctrl + U — открыть окно быстрых фраз.
+        /// Вызывается в потоке хука: обработчик должен только переключиться на UI-поток.
+        /// </summary>
+        public event EventHandler QuickPasteRequested;
+
         public KeyboardListener Listener
         {
             get { return _listener; }
@@ -207,6 +213,18 @@ namespace Pepipunto.Core
                 {
                     PerformManualLayoutToggle(activeBuffer, fallbackWord, fallbackDelimiter, "Ручное переключение");
                 });
+                return;
+            }
+
+            // Ctrl + U — окно быстрых фраз (вставка готовых фраз и истории буфера обмена)
+            if (e.VirtualKey == NativeMethods.VK_U && e.Control && !e.Shift && !e.Alt)
+            {
+                e.Suppress = true;
+                EventHandler handler = QuickPasteRequested;
+                if (handler != null)
+                {
+                    handler(this, EventArgs.Empty);
+                }
                 return;
             }
 

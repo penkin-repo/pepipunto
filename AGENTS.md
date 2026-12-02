@@ -6,7 +6,8 @@
 
 **Pepipunto** — аналог Punto Switcher: фоновое приложение Windows, которое перехватывает
 ввод с клавиатуры, автоматически и вручную исправляет текст, набранный в неправильной
-раскладке (EN ↔ RU), умеет превращать числа в текст прописью и жить в трее.
+раскладке (EN ↔ RU), умеет превращать числа в текст прописью, вставлять готовые фразы
+по `Ctrl + U` (аналог Flash Paste) с историей буфера обмена и жить в трее.
 
 ## Жёсткие ограничения
 
@@ -41,15 +42,22 @@
 | `Core/LanguageAnalyzer.cs` | Эвристика EN↔RU: словари, проекции, невозможные биграммы/триграммы, орфография |
 | `Core/LayoutConverter.cs` | Посимвольная конвертация QWERTY ↔ ЙЦУКЕН, определение доминирующего алфавита |
 | `Core/NumberToWordsConverter.cs` | Число → прописной русский текст |
-| `Core/TextReplacer.cs` | Замена текста через `SendInput`, переключение раскладки окна |
+| `Core/TextReplacer.cs` | Замена текста через `SendInput`, переключение раскладки окна, вставка Unicode-текста |
+| `Core/ClipboardMonitor.cs` | История буфера обмена: message-only окно + `AddClipboardFormatListener` |
 | `Core/SwitcherEngine.cs` | Координатор: подписки на события хука, решения, запуск замены на фоновом STA-потоке |
 | `Models/AppSettings.cs` | Модель настроек (XML); значения по умолчанию — только через `CreateDefault()` |
+| `Models/QuickPhraseNode.cs` | Узел дерева быстрых фраз (папка/фраза) и корневой XML-документ |
+| `Models/ClipboardEntry.cs` | Запись и корневой документ истории буфера обмена |
 | `Services/SettingsService.cs` | Загрузка/сохранение `%AppData%\Pepipunto\settings.xml`, дедупликация списков, блокировка |
+| `Services/QuickDataService.cs` | `phrases.xml` и `clipboard-history.xml`: CRUD дерева, добавление в историю |
 | `Services/AutoStartService.cs` | Автозапуск через `schtasks` (задача `PepipuntoAutoStart`, `HighestAvailable`) |
 | `Services/TrayIconService.cs` | `NotifyIcon`, иконки, контекстное меню |
 | `Assets/pepipunto.ico` | Единая многоразмерная иконка (exe, окно, панель задач, трей) |
 | `Modules/IScreenshotModule.cs` | Точка расширения под будущий скриншотер |
-| `UI/MainWindow.xaml(.cs)` | Окно настроек: Общие/мониторинг, Исключения, Скриншотер (план) |
+| `Modules/QuickPaste/QuickPastePopup.xaml(.cs)` | Окно быстрых фраз: цифры, стрелки, поиск, клики мышью |
+| `Modules/QuickPaste/QuickPasteController.cs` | Обработка `Ctrl + U`, пауза хука, возврат фокуса, вставка текста |
+| `UI/QuickPhraseEditorWindow.xaml(.cs)` | Диалог создания/редактирования фразы или папки |
+| `UI/MainWindow.xaml(.cs)` | Окно настроек: Общие/мониторинг, Слова, Быстрые фразы, Скриншотер (план) |
 
 ## Ключевые инварианты (не сломать!)
 
@@ -71,6 +79,13 @@
 8. **Словарь пользователя главнее эвристик** в `LanguageAnalyzer`: правила «Словарь пользователя»
    опираются на `CommonEnglishWords`/`CommonRussianWords` (списки частых слов), а не на
    `LooksLikeEnglishWord`. Не возвращать старую проверку — иначе `cegth` → `супер` перестанет работать.
+9. **Попап быстрых фраз не работает в потоке хука.** `SwitcherEngine` только поднимает событие
+   `QuickPasteRequested`; окно показывает `QuickPasteController` через `Dispatcher.BeginInvoke`.
+   На время попапа ставится `KeyboardListener.IsPaused = true` и вызывается `ClearBuffer()`.
+10. **Порядок вставки фразы**: закрыть попап → вернуть фокус `SetForegroundWindow` → подождать →
+    `ReleaseModifierKeys` → `SendInput`. Многострочный текст — только через буфер обмена (`Ctrl+V`),
+    иначе `VK_RETURN` отправит сообщение в мессенджерах. Сами `Ctrl+C`/`Ctrl+V` приложения
+    не должны попадать в историю: на это есть `ClipboardMonitor.SuppressCapture(мс)`.
 
 ## Горячие клавиши
 
@@ -79,6 +94,9 @@
 | `Pause / Break` | Перевести выделение или последнее слово (EN↔RU) | `KeyboardListener.IsPotentialHotkey` → `SwitcherEngine.OnHotkeyPressed` |
 | Двойной левый `Shift` | То же | `KeyboardListener.ProcessKeyUp` → `SwitcherEngine.OnDoubleLeftShiftPressed` |
 | `Ctrl + Shift + U` | Число → прописью (RU) | `SwitcherEngine.PerformNumberToWords` |
+| `Ctrl + U` | Окно быстрых фраз | `SwitcherEngine.OnHotkeyPressed` → `QuickPasteRequested` → `QuickPasteController` |
+| `1`…`9`, `1` `1`, `2` | В окне фраз: вставить/открыть папку по номеру | `QuickPastePopup.HandleDigit` |
+| `↑` `↓` `→` `Enter` `←` `Esc` | В окне фраз: выбор/вход/назад/закрытие | `QuickPastePopup.Window_PreviewKeyDown` |
 
 ## Порядок ручной конвертации
 
@@ -101,6 +119,9 @@
   слова (`SwitcherEngine.TryLearnWord`); после первого поднимается `WordLearningPending`
   (в UI — подсказка в журнале). Отдельно — список процессов (`ExcludedProcesses`).
 - Управление автозапуском — только через `AutoStartService` (Планировщик задач), не через реестр `Run`.
+- Быстрые фразы и история буфера — только через `QuickDataService` (`phrases.xml`,
+  `clipboard-history.xml`). Значений по умолчанию нет: пустое дерево — нормальное состояние.
+  История ограничена `MaxHistoryEntries` (100), дубликаты поднимаются наверх, а не копятся.
 - Новые функции скриншотера подключать через `Modules\IScreenshotModule.cs`, не трогая ядро хука.
 
 ## Подводные камни
@@ -120,3 +141,12 @@
 Проверка настроек — через рефлексию, подменив приватное поле `_settingsFilePath` на временный
 файл: после `Save` + `Load` списки должны совпадать (значения по умолчанию не подмешиваются),
 а сохранённые пустые списки должны остаться пустыми.
+
+`QuickDataService` (`phrases.xml`, `clipboard-history.xml`) проверяется так же: `Load` → `AddNode` →
+`SavePhrases` → новый экземпляр `Load` — число узлов не должно расти. Удобный смоук-тест окна фраз:
+запустить приложение и проверить топ-левел окно через UI Automation (`ProcessIdProperty`) —
+должны находиться элементы списка и текстовые узлы с номерами `1`, `2`, `3`.
+
+> `Ctrl + U` нельзя проверить синтетическим вводом: хук намеренно игнорирует `LLKHF_INJECTED`.
+> Для проверки окна временно вызывайте `QuickPasteController.TogglePopup()` из `App.OnStartup`
+> (не оставлять в коде).

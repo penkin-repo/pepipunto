@@ -37,7 +37,7 @@
         </Border>
 
         <!-- Основные вкладки -->
-        <TabControl Grid.Row="1" Background="White" BorderBrush="#DCDFE4">
+        <TabControl x:Name="MainTabs" Grid.Row="1" Background="White" BorderBrush="#DCDFE4">
             <!-- Вкладка 1: Основные настройки и тест ядра -->
             <TabItem Header="Общие и мониторинг">
                 <Grid Margin="12">
@@ -69,6 +69,7 @@
                             <TextBlock Text="Горячие клавиши:" FontWeight="SemiBold" Foreground="#334155" Margin="0,0,0,4" />
                             <TextBlock Text="• Двойной левый Shift или Pause / Break — перевести выделенный текст или последнее слово (EN ↔ RU)" FontSize="12" Foreground="#475569" />
                             <TextBlock Text="• Ctrl + Shift + U — преобразовать выделенное или набранное число в текст прописью (как в Punto Switcher)" FontSize="12" Foreground="#475569" />
+                            <TextBlock Text="• Ctrl + U — быстрые фразы и история буфера обмена (цифры — вставка, стрелки — выбор)" FontSize="12" Foreground="#475569" />
                             <StackPanel Orientation="Horizontal" Margin="0,8,0,0">
                                 <TextBlock Text="Текущий буфер слова (KeyboardListener): " FontSize="12" Foreground="#64748B" />
                                 <TextBlock x:Name="CurrentBufferText" Text="—" FontSize="12" FontWeight="SemiBold" Foreground="#0F172A" />
@@ -129,7 +130,42 @@
                 </Grid>
             </TabItem>
 
-            <!-- Вкладка 3: Задел под будущий скриншотер -->
+            <!-- Вкладка 3: Быстрые фразы (Ctrl + U) и история буфера обмена -->
+            <TabItem Header="Быстрые фразы">
+                <Grid Margin="12">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="12" />
+                        <ColumnDefinition Width="260" />
+                    </Grid.ColumnDefinitions>
+
+                    <DockPanel Grid.Column="0">
+                        <WrapPanel DockPanel.Dock="Top" Margin="0,0,0,8">
+                            <Button Content="Новая фраза" Margin="0,0,6,0" Padding="10,3" Click="AddQuickPhrase_Click" />
+                            <Button Content="Новая папка" Margin="0,0,6,0" Padding="10,3" Click="AddQuickFolder_Click" />
+                            <Button Content="Изменить" Margin="0,0,6,0" Padding="10,3" Click="EditQuickNode_Click" />
+                            <Button Content="Удалить" Margin="0,0,6,0" Padding="10,3" Click="DeleteQuickNode_Click" />
+                            <Button Content="Вверх" Margin="0,0,6,0" Padding="10,3" Click="QuickNodeUp_Click" />
+                            <Button Content="Вниз" Padding="10,3" Click="QuickNodeDown_Click" />
+                        </WrapPanel>
+                        <TextBlock DockPanel.Dock="Bottom"
+                                   FontSize="11"
+                                   Foreground="#64748B"
+                                   TextWrapping="Wrap"
+                                   Margin="0,6,0,0"
+                                   Text="Ctrl + U в любой программе: цифра сразу вставляет фразу или открывает папку (11 — одиннадцатая группа), стрелки и Enter — навигация." />
+                        <TreeView x:Name="QuickPhrasesTree" SelectedItemChanged="QuickPhrasesTree_SelectedItemChanged" />
+                    </DockPanel>
+
+                    <DockPanel Grid.Column="2">
+                        <TextBlock DockPanel.Dock="Top" Text="История буфера обмена:" FontWeight="SemiBold" Margin="0,0,0,6" />
+                        <Button DockPanel.Dock="Bottom" Content="Очистить историю" Margin="0,6,0,0" Click="ClearClipboardHistory_Click" />
+                        <ListBox x:Name="ClipboardHistoryListBox" DisplayMemberPath="Preview" MouseDoubleClick="ClipboardHistoryListBox_MouseDoubleClick" />
+                    </DockPanel>
+                </Grid>
+            </TabItem>
+
+            <!-- Вкладка 4: Задел под будущий скриншотер -->
             <TabItem Header="Скриншотер (план)">
                 <StackPanel Margin="12">
                     <TextBlock Text="Модуль скриншотера" FontSize="15" FontWeight="SemiBold" Margin="0,0,0,6" />

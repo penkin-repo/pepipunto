@@ -5,6 +5,7 @@ using System.Windows;
 using Pepipunto.Core;
 using Pepipunto.Models;
 using Pepipunto.Modules;
+using Pepipunto.Modules.QuickPaste;
 using Pepipunto.Services;
 using Pepipunto.UI;
 
@@ -18,6 +19,9 @@ namespace Pepipunto
         private TrayIconService _trayService;
         private SwitcherEngine _engine;
         private IScreenshotModule _screenshotModule;
+        private QuickDataService _quickData;
+        private ClipboardMonitor _clipboardMonitor;
+        private QuickPasteController _quickPasteController;
         private AppSettings _settings;
         private MainWindow _mainWindow;
         private bool _isExiting;
@@ -60,11 +64,21 @@ namespace Pepipunto
             _trayService.OpenSettingsRequested += (s, args) => ShowMainWindow();
             _trayService.ToggleAutoSwitchRequested += (s, args) => ToggleAutoSwitch();
             _trayService.ScreenshotRequested += (s, args) => TriggerScreenshot();
+            _trayService.QuickPhrasesRequested += (s, args) => ShowQuickPhrasesTab();
             _trayService.ExitRequested += (s, args) => ExitApplication();
             _trayService.SetScreenshotModuleAvailable(_screenshotModule != null);
             _trayService.UpdateStatus(_settings.AutoSwitchEnabled, AutoStartService.IsRunningAsAdministrator());
 
-            _mainWindow = new MainWindow(_engine, _settings, _settingsService, _autoStartService, _trayService);
+            // Быстрые фразы: Ctrl + U, локальное хранилище и история буфера обмена
+            _quickData = new QuickDataService();
+            _quickData.Load();
+
+            _clipboardMonitor = new ClipboardMonitor();
+            _clipboardMonitor.Start();
+
+            _quickPasteController = new QuickPasteController(_engine, _quickData, _settings, _clipboardMonitor);
+
+            _mainWindow = new MainWindow(_engine, _settings, _settingsService, _autoStartService, _trayService, _quickData);
             _mainWindow.Closing += (s, args) =>
             {
                 if (!_isExiting)
@@ -118,6 +132,15 @@ namespace Pepipunto
             }
         }
 
+        private void ShowQuickPhrasesTab()
+        {
+            ShowMainWindow();
+            if (_mainWindow != null)
+            {
+                _mainWindow.ShowQuickPhrasesTab();
+            }
+        }
+
         public void ExitApplication()
         {
             _isExiting = true;
@@ -126,6 +149,18 @@ namespace Pepipunto
             {
                 _screenshotModule.Dispose();
                 _screenshotModule = null;
+            }
+
+            if (_quickPasteController != null)
+            {
+                _quickPasteController.Dispose();
+                _quickPasteController = null;
+            }
+
+            if (_clipboardMonitor != null)
+            {
+                _clipboardMonitor.Dispose();
+                _clipboardMonitor = null;
             }
 
             if (_engine != null)

@@ -21,6 +21,7 @@ namespace Pepipunto.Services
         public event EventHandler OpenSettingsRequested;
         public event EventHandler ToggleAutoSwitchRequested;
         public event EventHandler ScreenshotRequested;
+        public event EventHandler QuickPhrasesRequested;
         public event EventHandler ExitRequested;
 
         public TrayIconService()
@@ -45,12 +46,16 @@ namespace Pepipunto.Services
             _screenshotItem.Enabled = false;
             _screenshotItem.Click += (s, e) => Raise(ScreenshotRequested);
 
+            ToolStripMenuItem quickPhrasesItem = new ToolStripMenuItem("Настройка быстрых фраз");
+            quickPhrasesItem.Click += (s, e) => Raise(QuickPhrasesRequested);
+
             ToolStripMenuItem exitItem = new ToolStripMenuItem("Выход");
             exitItem.Click += (s, e) => Raise(ExitRequested);
 
             menu.Items.Add(openItem);
             menu.Items.Add(new ToolStripSeparator());
             menu.Items.Add(_autoSwitchItem);
+            menu.Items.Add(quickPhrasesItem);
             menu.Items.Add(_screenshotItem);
             menu.Items.Add(new ToolStripSeparator());
             menu.Items.Add(exitItem);
