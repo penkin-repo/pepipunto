@@ -177,6 +177,53 @@ namespace Pepipunto.Core
 
         [DllImport("user32.dll", SetLastError = true)]
         [return: MarshalAs(UnmanagedType.Bool)]
+        public static extern bool AttachThreadInput(uint idAttach, uint idAttachTo, bool fAttach);
+
+        [DllImport("user32.dll")]
+        public static extern IntPtr SetFocus(IntPtr hWnd);
+
+        [DllImport("user32.dll")]
+        [return: MarshalAs(UnmanagedType.Bool)]
+        public static extern bool BringWindowToTop(IntPtr hWnd);
+
+        /// <summary>
+        /// Принудительно передаёт фокус окну, даже если наш процесс не активен.
+        /// Windows блокирует SetForegroundWindow чужому процессу, поэтому на время
+        /// вызова присоединяемся к очереди ввода текущего foreground-окна.
+        /// </summary>
+        public static void ForceForegroundWindow(IntPtr hwnd)
+        {
+            if (hwnd == IntPtr.Zero)
+                return;
+
+            IntPtr foreground = GetForegroundWindow();
+            uint processId = 0;
+            uint foregroundThread = foreground != IntPtr.Zero ? GetWindowThreadProcessId(foreground, out processId) : 0;
+            uint currentThread = GetCurrentThreadId();
+
+            bool attached = false;
+            if (foregroundThread != 0 && foregroundThread != currentThread)
+            {
+                attached = AttachThreadInput(currentThread, foregroundThread, true);
+            }
+
+            try
+            {
+                BringWindowToTop(hwnd);
+                SetForegroundWindow(hwnd);
+                SetFocus(hwnd);
+            }
+            finally
+            {
+                if (attached)
+                {
+                    AttachThreadInput(currentThread, foregroundThread, false);
+                }
+            }
+        }
+
+        [DllImport("user32.dll", SetLastError = true)]
+        [return: MarshalAs(UnmanagedType.Bool)]
         public static extern bool AddClipboardFormatListener(IntPtr hwnd);
 
         [DllImport("user32.dll", SetLastError = true)]

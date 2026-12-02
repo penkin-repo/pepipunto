@@ -101,7 +101,13 @@ namespace Pepipunto.Modules.QuickPaste
             }
 
             popup.Show();
+
+            // Просто Show()/Activate() не отбирают фокус у чужого процесса, поэтому
+            // активируем окно через Win32 и уже потом ставим курсор в строку поиска.
+            IntPtr handle = new System.Windows.Interop.WindowInteropHelper(popup).Handle;
+            NativeMethods.ForceForegroundWindow(handle);
             popup.Activate();
+            popup.FocusSearch();
         }
 
         private void Popup_InsertRequested(object sender, string text)

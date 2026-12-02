@@ -78,28 +78,56 @@
                      Background="#F8FAFC"
                      Focusable="False"
                      ScrollViewer.HorizontalScrollBarVisibility="Disabled"
+                     SelectionChanged="ItemsList_SelectionChanged"
                      PreviewMouseLeftButtonUp="ItemsList_PreviewMouseLeftButtonUp">
                 <ListBox.ItemContainerStyle>
                     <Style TargetType="ListBoxItem">
                         <Setter Property="Focusable" Value="False" />
                         <Setter Property="Padding" Value="6,3" />
                         <Setter Property="HorizontalContentAlignment" Value="Stretch" />
+                        <Setter Property="AutomationProperties.Name" Value="{Binding Title}" />
+                        <EventSetter Event="MouseEnter" Handler="Item_MouseEnter" />
                     </Style>
                 </ListBox.ItemContainerStyle>
                 <ListBox.ItemTemplate>
                     <DataTemplate>
                         <Grid>
                             <Grid.ColumnDefinitions>
-                                <ColumnDefinition Width="34" />
+                                <ColumnDefinition Width="30" />
+                                <ColumnDefinition Width="22" />
                                 <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="Auto" />
                             </Grid.ColumnDefinitions>
                             <TextBlock Text="{Binding Number}"
                                        FontFamily="Consolas"
                                        FontSize="12"
                                        Foreground="#94A3B8"
                                        VerticalAlignment="Center" />
-                            <TextBlock Grid.Column="1"
-                                       Text="{Binding DisplayTitle}"
+
+                            <!-- Иконка папки: видна только у папок, у фраз место остаётся пустым -->
+                            <Path Grid.Column="1"
+                                  Width="14"
+                                  Height="11"
+                                  Margin="0,0,6,0"
+                                  HorizontalAlignment="Left"
+                                  VerticalAlignment="Center"
+                                  Stretch="Uniform"
+                                  Fill="#2563EB"
+                                  Data="M 1,2 L 5.5,2 L 7.5,4 L 13,4 A 1,1 0 0 1 14,5 L 14,11 A 1,1 0 0 1 13,12 L 1,12 A 1,1 0 0 1 0,11 L 0,3 A 1,1 0 0 1 1,2 Z">
+                                <Path.Style>
+                                    <Style TargetType="Path">
+                                        <Setter Property="Visibility" Value="Collapsed" />
+                                        <Style.Triggers>
+                                            <DataTrigger Binding="{Binding IsFolder}" Value="True">
+                                                <Setter Property="Visibility" Value="Visible" />
+                                            </DataTrigger>
+                                        </Style.Triggers>
+                                    </Style>
+                                </Path.Style>
+                            </Path>
+
+                            <TextBlock Grid.Column="2"
+                                       Text="{Binding Title}"
                                        FontSize="13"
                                        TextTrimming="CharacterEllipsis"
                                        VerticalAlignment="Center">
@@ -110,6 +138,26 @@
                                             <DataTrigger Binding="{Binding IsFolder}" Value="True">
                                                 <Setter Property="FontWeight" Value="SemiBold" />
                                                 <Setter Property="Foreground" Value="#1D4ED8" />
+                                            </DataTrigger>
+                                        </Style.Triggers>
+                                    </Style>
+                                </TextBlock.Style>
+                            </TextBlock>
+
+                            <!-- Сколько записей внутри папки -->
+                            <TextBlock Grid.Column="3"
+                                       Text="{Binding FolderCount}"
+                                       Margin="8,0,2,0"
+                                       FontFamily="Consolas"
+                                       FontSize="11"
+                                       Foreground="#94A3B8"
+                                       VerticalAlignment="Center">
+                                <TextBlock.Style>
+                                    <Style TargetType="TextBlock">
+                                        <Setter Property="Visibility" Value="Collapsed" />
+                                        <Style.Triggers>
+                                            <DataTrigger Binding="{Binding IsFolder}" Value="True">
+                                                <Setter Property="Visibility" Value="Visible" />
                                             </DataTrigger>
                                         </Style.Triggers>
                                     </Style>
@@ -126,6 +174,46 @@
                        Foreground="#64748B"
                        TextWrapping="Wrap"
                        Text="1–9 — сразу вставить (11, 12 — номера групп при быстром наборе), ↑ / ↓ — выбор, → или Enter — открыть папку, ← или Esc — назад, Ctrl + U — закрыть" />
+
+            <!-- Всплывающее превью содержимого записи (не забирает фокус и не ловит мышь) -->
+            <Popup x:Name="PreviewPopup"
+                   Placement="Right"
+                   HorizontalOffset="10"
+                   VerticalOffset="-4"
+                   AllowsTransparency="True"
+                   StaysOpen="True"
+                   Focusable="False"
+                   IsHitTestVisible="False"
+                   PopupAnimation="Fade">
+                <Border Background="#FFFFFF"
+                        BorderBrush="#CBD5E1"
+                        BorderThickness="1"
+                        CornerRadius="8"
+                        Padding="12,10"
+                        Margin="12"
+                        Width="320">
+                    <Border.Effect>
+                        <DropShadowEffect Color="#0F172A" BlurRadius="14" ShadowDepth="3" Opacity="0.18" />
+                    </Border.Effect>
+                    <StackPanel>
+                        <TextBlock x:Name="PreviewTitle"
+                                   FontSize="12"
+                                   FontWeight="SemiBold"
+                                   Foreground="#1E293B"
+                                   TextTrimming="CharacterEllipsis" />
+                        <Border Height="1" Background="#E2E8F0" Margin="0,7,0,7" />
+                        <TextBlock x:Name="PreviewBody"
+                                   FontSize="12"
+                                   Foreground="#334155"
+                                   TextWrapping="Wrap"
+                                   MaxHeight="230" />
+                        <TextBlock x:Name="PreviewFooter"
+                                   FontSize="11"
+                                   Foreground="#94A3B8"
+                                   Margin="0,8,0,0" />
+                    </StackPanel>
+                </Border>
+            </Popup>
         </Grid>
     </Border>
 </Window>

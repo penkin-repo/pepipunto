@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Text;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
@@ -28,9 +29,12 @@ namespace Pepipunto.Modules.QuickPaste
             Children = new List<PopupItem>();
         }
 
-        public string DisplayTitle
+        /// <summary>
+        /// Число вложенных записей — показывается у папок справа от названия.
+        /// </summary>
+        public int FolderCount
         {
-            get { return IsFolder ? Title + "/" : Title; }
+            get { return Children != null ? Children.Count : 0; }
         }
     }
 
@@ -60,8 +64,10 @@ namespace Pepipunto.Modules.QuickPaste
         private string _digits = string.Empty;
         private bool _suppressSearchChange;
         private bool _suppressDeactivate = true;
+        private bool _suppressPreviewUpdate;
         private bool _activating;
         private bool _restoreFocusOnClose = true;
+        private PopupItem _previewItem;
 
         /// <summary>
         /// Пользователь выбрал фразу — её нужно вставить в предыдущее окно.
@@ -92,8 +98,7 @@ namespace Pepipunto.Modules.QuickPaste
 
         private void Window_Loaded(object sender, RoutedEventArgs e)
         {
-            SearchBox.Focus();
-            Keyboard.Focus(SearchBox);
+            FocusSearch();
 
             // Первые доли секунды после показа окно может получить Deactivated из-за
             // переключения фокуса между процессами — не закрываемся на это.
@@ -105,6 +110,16 @@ namespace Pepipunto.Modules.QuickPaste
                 _suppressDeactivate = false;
             };
             warmup.Start();
+        }
+
+        /// <summary>
+        /// Ставит клавиатурный курсор в строку поиска. Вызывается после того, как
+        /// контроллер принудительно передал окну фокус на уровне Win32.
+        /// </summary>
+        public void FocusSearch()
+        {
+            SearchBox.Focus();
+            Keyboard.Focus(SearchBox);
         }
 
         private void Window_Deactivated(object sender, EventArgs e)
@@ -380,6 +395,8 @@ namespace Pepipunto.Modules.QuickPaste
             {
                 ItemsList.SelectedIndex = -1;
             }
+
+            ShowPreviewForSelection();
         }
 
         private static void SearchInto(List<PopupItem> items, string query, List<PopupItem> results)
@@ -425,6 +442,200 @@ namespace Pepipunto.Modules.QuickPaste
             e.Handled = true;
         }
 
+        private void Item_MouseEnter(object sender, MouseEventArgs e)
+        {
+            ListBoxItem container = sender as ListBoxItem;
+            if (container == null)
+                return;
+
+            PopupItem item = container.DataContext as PopupItem;
+            if (item == null)
+                return;
+
+            // Наведение сразу выделяет строку, чтобы стрелки продолжали с этого места
+            int index = _items.IndexOf(item);
+            if (index >= 0 && ItemsList.SelectedIndex != index)
+            {
+                _suppressPreviewUpdate = true;
+                try
+                {
+                    ItemsList.SelectedIndex = index;
+                }
+                finally
+                {
+                    _suppressPreviewUpdate = false;
+                }
+            }
+
+            ShowPreview(item, container);
+        }
+
+        /// <summary>
+        /// Стрелками вверх/вниз выбранная строка меняется — превью идёт за ней.
+        /// </summary>
+        private void ItemsList_SelectionChanged(object sender, SelectionChangedEventArgs e)
+        {
+            if (_suppressPreviewUpdate || _activating)
+                return;
+
+            PopupItem item = ItemsList.SelectedItem as PopupItem;
+            if (item == null)
+            {
+                HidePreview();
+                return;
+            }
+
+            ShowPreview(item, GetContainer(item));
+        }
+
+        private ListBoxItem GetContainer(PopupItem item)
+        {
+            if (item == null)
+                return null;
+
+            return ItemsList.ItemContainerGenerator.ContainerFromItem(item) as ListBoxItem;
+        }
+
+        /// <summary>
+        /// Показывает превью у правого края строки. Превью не скрывается при уходе
+        /// курсора: окно попапа меняет высоту и переезжает под курсором, из-за чего
+        /// MouseLeave срабатывал ложно и всплывашка мигала.
+        /// </summary>
+        private void ShowPreview(PopupItem item, ListBoxItem target)
+        {
+            if (item == null)
+            {
+                HidePreview();
+                return;
+            }
+
+            if (!ReferenceEquals(item, _previewItem))
+            {
+                if (item.IsFolder)
+                {
+                    FillFolderPreview(item);
+                }
+                else
+                {
+                    FillTextPreview(item);
+                }
+
+                _previewItem = item;
+            }
+
+            PreviewPopup.PlacementTarget = target != null ? (UIElement)target : ItemsList;
+            PreviewPopup.IsOpen = true;
+        }
+
+        private void HidePreview()
+        {
+            _previewItem = null;
+
+            if (PreviewPopup == null)
+                return;
+
+            PreviewPopup.IsOpen = false;
+            PreviewPopup.PlacementTarget = null;
+        }
+
+        private void FillTextPreview(PopupItem item)
+        {
+            string text = item.Text ?? string.Empty;
+            string normalized = text.Replace("\r\n", "\n").Replace('\r', '\n');
+
+            int lines = 1;
+            for (int i = 0; i < normalized.Length; i++)
+            {
+                if (normalized[i] == '\n')
+                    lines++;
+            }
+
+            PreviewTitle.Text = string.IsNullOrWhiteSpace(item.Title) ? "Без названия" : item.Title;
+            PreviewBody.Text = TruncatePreview(normalized);
+            PreviewFooter.Text = string.Format("{0} симв. · {1} {2}", text.Length, lines, Plural(lines, "строка", "строки", "строк"));
+        }
+
+        private void FillFolderPreview(PopupItem item)
+        {
+            List<PopupItem> children = item.Children ?? new List<PopupItem>();
+            const int maxShown = 8;
+
+            PreviewTitle.Text = string.IsNullOrWhiteSpace(item.Title) ? "Папка" : item.Title;
+
+            if (children.Count == 0)
+            {
+                PreviewBody.Text = "Пусто";
+                PreviewFooter.Text = "Папка · 0 элементов";
+                return;
+            }
+
+            StringBuilder builder = new StringBuilder();
+            for (int i = 0; i < children.Count && i < maxShown; i++)
+            {
+                if (i > 0)
+                    builder.Append('\n');
+
+                PopupItem child = children[i];
+                builder.Append(i + 1);
+                builder.Append(". ");
+                builder.Append(child == null || string.IsNullOrWhiteSpace(child.Title) ? "Без названия" : child.Title);
+            }
+
+            if (children.Count > maxShown)
+            {
+                builder.Append('\n');
+                builder.Append("… и ещё ");
+                builder.Append(children.Count - maxShown);
+            }
+
+            PreviewBody.Text = builder.ToString();
+            PreviewFooter.Text = string.Format("Папка · {0} {1}", children.Count, Plural(children.Count, "элемент", "элемента", "элементов"));
+        }
+
+        /// <summary>
+        /// Обрезает длинный текст для превью: не больше 400 символов и 10 строк.
+        /// </summary>
+        private static string TruncatePreview(string text)
+        {
+            const int maxChars = 400;
+            const int maxLines = 10;
+
+            string result = text;
+            if (result.Length > maxChars)
+            {
+                result = result.Substring(0, maxChars).TrimEnd() + "…";
+            }
+
+            int lines = 0;
+            for (int i = 0; i < result.Length; i++)
+            {
+                if (result[i] != '\n')
+                    continue;
+
+                lines++;
+                if (lines >= maxLines)
+                {
+                    return result.Substring(0, i).TrimEnd() + "\n…";
+                }
+            }
+
+            return result;
+        }
+
+        private static string Plural(int count, string one, string few, string many)
+        {
+            int mod100 = count % 100;
+            int mod10 = count % 10;
+
+            if (mod100 >= 11 && mod100 <= 14)
+                return many;
+            if (mod10 == 1)
+                return one;
+            if (mod10 >= 2 && mod10 <= 4)
+                return few;
+            return many;
+        }
+
         private void RefreshList(Level level, bool resetSearch)
         {
             ResetDigits();
@@ -453,13 +664,39 @@ namespace Pepipunto.Modules.QuickPaste
             {
                 ItemsList.SelectedIndex = -1;
             }
+
+            ShowPreviewForSelection();
+        }
+
+        /// <summary>
+        /// Превью показывает выбранную строку (первую после открытия папки или поиска).
+        /// </summary>
+        private void ShowPreviewForSelection()
+        {
+            PopupItem item = ItemsList.SelectedItem as PopupItem;
+            if (item == null)
+            {
+                HidePreview();
+                return;
+            }
+
+            ShowPreview(item, GetContainer(item));
         }
 
         private void SetItemsSource(List<PopupItem> items)
         {
+            // Превью держит ссылку на старый элемент списка — убираем его до пересоздания
+            HidePreview();
+
             // Пересоздаём источник, чтобы проставились номера и обновились шаблоны
             ItemsList.ItemsSource = null;
             ItemsList.ItemsSource = items;
+        }
+
+        protected override void OnClosed(EventArgs e)
+        {
+            HidePreview();
+            base.OnClosed(e);
         }
 
         private static void AssignNumbers(List<PopupItem> items)
