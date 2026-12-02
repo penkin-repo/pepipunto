@@ -97,6 +97,8 @@ namespace Pepipunto.Core
 
         private static readonly HashSet<string> CommonRuWordsInEnLayout = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         private static readonly HashSet<string> CommonEnWordsInRuLayout = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        private static readonly HashSet<string> CommonEnglishWords = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        private static readonly HashSet<string> CommonRussianWords = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
 
         // Реальные русские слова, в которых допустимо сочетание 'щь'
         private static readonly string[] ValidRussianShchSoftSuffixes =
@@ -179,6 +181,8 @@ namespace Pepipunto.Core
         {
             for (int i = 0; i < BaseRussianWords.Length; i++)
             {
+                CommonRussianWords.Add(BaseRussianWords[i]);
+
                 string enTyped = LayoutConverter.ConvertRuToEn(BaseRussianWords[i]);
                 if (!string.IsNullOrEmpty(enTyped) && !ValidShortEnglishWords.Contains(enTyped))
                 {
@@ -188,6 +192,8 @@ namespace Pepipunto.Core
 
             for (int i = 0; i < BaseEnglishWords.Length; i++)
             {
+                CommonEnglishWords.Add(BaseEnglishWords[i]);
+
                 string ruTyped = LayoutConverter.ConvertEnToRu(BaseEnglishWords[i]);
                 if (!string.IsNullOrEmpty(ruTyped) && !ValidShortRussianWords.Contains(ruTyped))
                 {
@@ -248,10 +254,10 @@ namespace Pepipunto.Core
             string convertedLower = convertedCore.ToLowerInvariant();
 
             // 0. Пользовательский словарь «Свои слова»: слово набрано в чужой раскладке и его
-            //    проекция совпадает с известным словом (например, "ljv" <-> "дом") — переключаем
-            //    принудительно, даже если эвристики молчат. Проверка !LooksLikeEnglishWord(lower)
-            //    не даёт ложно переводить настоящие английские слова.
-            if (!LooksLikeEnglishWord(lower) &&
+            //    проекция совпадает с известным словом (например, "ljv" <-> "дом", "cegth" -> "супер") —
+            //    переключаем принудительно. Список пользователя имеет приоритет над эвристиками, но
+            //    частые настоящие английские слова не трогаем, чтобы не ломать набор английского текста.
+            if (!CommonEnglishWords.Contains(lower) &&
                 AllLettersAfterEnToRu(convertedCore) &&
                 IsKnownWord(convertedCore, exceptions))
             {
@@ -300,8 +306,9 @@ namespace Pepipunto.Core
 
             // 0. Пользовательский словарь «Свои слова»: слово набрано в чужой раскладке и его
             //    проекция совпадает с известным словом (например, "мзт" -> "vpn") — переключаем
-            //    принудительно. Условие по орфографии не даёт ложно переводить настоящие русские слова.
-            if ((!LooksLikeRussianWord(lower) || ViolatesRussianOrthography(lower)) &&
+            //    принудительно. Список пользователя имеет приоритет над эвристиками, но
+            //    частые настоящие русские слова не трогаем.
+            if (!CommonRussianWords.Contains(lower) &&
                 AllLettersAfterRuToEn(convertedCore) &&
                 IsKnownWord(convertedCore, exceptions))
             {

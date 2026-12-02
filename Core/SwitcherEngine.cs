@@ -59,6 +59,12 @@ namespace Pepipunto.Core
         /// </summary>
         public event EventHandler<string> WordLearned;
 
+        /// <summary>
+        /// Срабатывает при первом ручном исправлении слова: оно попадёт в список «Свои слова»
+        /// после повторного исправления того же слова.
+        /// </summary>
+        public event EventHandler<string> WordLearningPending;
+
         public KeyboardListener Listener
         {
             get { return _listener; }
@@ -249,6 +255,14 @@ namespace Pepipunto.Core
 
                     _listener.ClearBuffer();
                     RaiseTransformed(originalSelection, convertedSelection, triggerLabel + " (выделение)");
+
+                    // В некоторых редакторах Ctrl+C без выделения копирует строку, поэтому сюда
+                    // попадает и обычное исправление одного слова. Обучаем и этот путь, иначе
+                    // слово, исправленное через выделение, никогда не попадало в словарь.
+                    string learnCandidate = (convertedSelection ?? string.Empty).Trim();
+                    if (IsLearnableWord(learnCandidate))
+                        TryLearnWord(learnCandidate);
+
                     return;
                 }
 
@@ -403,7 +417,18 @@ namespace Pepipunto.Core
             _learnedCandidates[candidate] = count;
 
             if (count < 2)
+            {
+                if (count == 1)
+                {
+                    var pendingHandler = WordLearningPending;
+                    if (pendingHandler != null)
+                    {
+                        pendingHandler(this, candidate);
+                    }
+                }
+
                 return;
+            }
 
             _learnedCandidates.Remove(candidate);
             _settings.WordExceptions.Add(candidate);
