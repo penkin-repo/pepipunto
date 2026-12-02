@@ -124,6 +124,8 @@ namespace Pepipunto.Services
             if (IsProcessExcluded(processName, excludedProcesses))
                 return;
 
+            text = NormalizeNewLines(text);
+
             if (text.Length > MaxClipboardTextLength)
                 text = text.Substring(0, MaxClipboardTextLength);
 
@@ -341,6 +343,7 @@ namespace Pepipunto.Services
                         if (entry == null || string.IsNullOrWhiteSpace(entry.Text))
                             continue;
 
+                        entry.Text = NormalizeNewLines(entry.Text);
                         result.Add(entry);
                     }
 
@@ -368,7 +371,7 @@ namespace Pepipunto.Services
                 }
 
                 node.Title = (node.Title ?? string.Empty).Trim();
-                node.Text = node.Text ?? string.Empty;
+                node.Text = NormalizeNewLines(node.Text);
                 if (node.Children == null)
                     node.Children = new List<QuickPhraseNode>();
 
@@ -384,6 +387,18 @@ namespace Pepipunto.Services
                 if (node.IsFolder && node.Title.Length == 0)
                     node.Title = "Папка";
             }
+        }
+
+        /// <summary>
+        /// XML-парсер по стандарту нормализует CRLF в LF. Windows-приложения и буфер обмена
+        /// ожидают CRLF, поэтому возвращаем переводы строк к системному виду.
+        /// </summary>
+        private static string NormalizeNewLines(string text)
+        {
+            if (string.IsNullOrEmpty(text))
+                return string.Empty;
+
+            return text.Replace("\r\n", "\n").Replace('\r', '\n').Replace("\n", "\r\n");
         }
 
         /// <summary>
